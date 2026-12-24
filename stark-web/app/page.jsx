@@ -35,15 +35,15 @@ export default function Home(){
      const {value,done}=await reader.read();
      if(done)break;
      buffer+=decoder.decode(value,{stream:true});
-     const events=buffer.split("\\n\\n");buffer=events.pop()||"";
+     const events=buffer.split("\n\n");buffer=events.pop()||"";
      for(const raw of events){
-      const line=raw.split("\\n").find(part=>part.startsWith("data:"));
+      const line=raw.split("\n").find(part=>part.startsWith("data:"));
       if(!line)continue;
       const payload=line.slice(5).trim();
       if(payload==="[DONE]")continue;
       try{
        const data=JSON.parse(payload);
-       if(data.error)answer+="\\n\\n"+data.error;
+       if(data.error)answer+="\n\n"+data.error;
        if(typeof data.token==="string")answer+=data.token;
        save(answer);
       }catch{}
