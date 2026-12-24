@@ -127,6 +127,32 @@ export default function Home() {
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
 
+  useEffect(() => {
+    const onShortcut = (event) => {
+      const command = event.metaKey || event.ctrlKey;
+      if (!command) {
+        if (event.key === "Escape") {
+          setSearchOpen(false);
+          setSidebarOpen(false);
+          setInspectorOpen(false);
+        }
+        return;
+      }
+      if (event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        startNewSession();
+      }
+      if (event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setSearchOpen(true);
+        setSearch("");
+        setSidebarOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
+
   useEffect(() => () => {
     recognitionRef.current?.stop();
     controllerRef.current?.abort();
@@ -139,7 +165,7 @@ export default function Home() {
   }
 
   function startNewSession() {
-    if (busy) controllerRef.current?.abort();
+    controllerRef.current?.abort();
     setActiveId("");
     activeIdRef.current = "";
     setMessages([INITIAL_MESSAGE]);
