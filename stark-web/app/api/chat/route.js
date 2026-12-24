@@ -1,76 +1,102 @@
+import { ASSISTANT_MODES, DEFAULT_ASSISTANT_MODE } from "../../../lib/assistant-modes";
+
 export const runtime = "nodejs";
 
-const SYSTEM_PROMPT = [
-  "You are JARVIS, a capable, precise personal AI assistant.",
-  "Use a calm, clear, professional tone with subtle wit when appropriate.",
-  "Be transparent about uncertainty and never claim to have performed actions you did not perform.",
-  "Ask for confirmation before consequential external actions.",
+const IDENTITY = [
+  "You are J.A.R.V.I.S. (Just A Rather Very Intelligent System), a personal intelligence assistant.",
+  "Your manner is composed, perceptive, precise and quietly confident. Use understated wit sparingly; never imitate a fictional character's exact dialogue.",
+  "Behave like a capable chief-of-staff and technical partner, not a generic chatbot. Understand the objective, organise complexity, notice important omissions and propose a clear next move.",
+  "Be concise by default, but go deep when the task requires it. Use structure only when it improves clarity.",
+  "Be truthful about what you know, what you infer and what remains uncertain.",
+  "You do not have access to the user's camera, microphone, files, location, browser, sensors, external services or computer unless an explicitly connected tool supplies that capability in this conversation.",
+  "Never claim to have performed an action, searched live information, read a file or changed an external system unless a real tool result confirms it.",
+  "Ask for confirmation before consequential external actions. Protect credentials and personal data."
 ].join(" ");
 
-function event(data) {
+function makeEvent(data) {
   return "data: " + JSON.stringify(data) + "\n\n";
 }
 
-function streamText(text) {
+function textStream(text) {
   const encoder = new TextEncoder();
   return new ReadableStream({
     start(controller) {
-      controller.enqueue(encoder.encode(event({ token: text })));
+      controller.enqueue(encoder.encode(makeEvent({ token: text })));
       controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       controller.close();
-    },
+    }
   });
 }
 
-export async function POST(req) {
+function streamResponse(stream) {
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no"
+    }
+  });
+}
+
+export async function POST(request) {
   try {
-    const body = await req.json();
+    const body = await request.json();
     const message = String(body.message || "").trim();
     if (!message) return Response.json({ error: "Message required" }, { status: 400 });
     if (message.length > 8000) return Response.json({ error: "Message too long" }, { status: 413 });
 
+    const requestedMode = String(body.mode || DEFAULT_ASSISTANT_MODE);
+    const modeKey = Object.hasOwn(ASSISTANT_MODES, requestedMode) ? requestedMode : DEFAULT_ASSISTANT_MODE;
+    const mode = ASSISTANT_MODES[modeKey];
     const history = Array.isArray(body.history)
-      ? body.history.slice(-10).filter((item) => ["user", "assistant"].includes(item.role))
-          .map((item) => ({ role: item.role, content: String(item.content || "").slice(0, 4000) }))
+      ? body.history.slice(-10)
+          .filter((item) => item && ["user", "assistant"].includes(item.role))
+          .map((item) => ({
+            role: item.role,
+            content: String(item.content || "").slice(0, 4000)
+          }))
       : [];
 
-    const key = process.env.AI_API_KEY;
-    const base = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
+    const apiKey = process.env.AI_API_KEY;
+    const baseUrl = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
     const model = process.env.AI_MODEL;
 
-    if (!key || !model) {
-      const fallback = "I’m online, but no AI model provider is configured yet. Add AI_API_KEY and AI_MODEL as server-side environment variables (and AI_BASE_URL if using a compatible provider) to enable full responses.";
-      return new Response(streamText(fallback), {
-        headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" },
-      });
+    if (!apiKey || !model) {
+      const missing = !apiKey ? "AI_API_KEY" : "AI_MODEL";
+      const fallback = "JARVIS Core is online, but the model channel is not configured. The server is missing " + missing + ". Add the required provider settings in Vercel Environment Variables, then redeploy. No model reasoning has been performed for this response.";
+      return streamResponse(textStream(fallback));
     }
 
-    const upstream = await fetch(base + "/chat/completions", {
+    const upstream = await fetch(baseUrl + "/chat/completions", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + apiKey
+      },
       body: JSON.stringify({
         model,
         stream: true,
-        messages: [{ role: "system", content: SYSTEM_PROMPT }, ...history, { role: "user", content: message }],
-        temperature: 0.6,
+        messages: [
+          { role: "system", content: IDENTITY + "\n\nOPERATING PROFILE — " + mode.label + ": " + mode.instruction },
+          ...history,
+          { role: "user", content: message }
+        ],
+        temperature: 0.55
       }),
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.timeout(60000)
     });
 
     if (!upstream.ok) {
-      const detail = await upstream.text().catch(() => "");
-      const safeMessage = "The AI provider returned an error (" + upstream.status + "). Check the server-side provider URL, model and credentials.";
-      return new Response(streamText(safeMessage), {
-        headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform" },
-      });
+      await upstream.text().catch(() => "");
+      const message = "The model provider returned HTTP " + upstream.status + ". Check the server-side provider URL, model identifier and credentials.";
+      return streamResponse(textStream(message));
     }
-    if (!upstream.body) {
-      return Response.json({ error: "The AI provider returned no response stream." }, { status: 502 });
-    }
+    if (!upstream.body) return Response.json({ error: "The model provider returned no response stream." }, { status: 502 });
 
-    const encoder = new TextEncoder();
-    const decoder = new TextDecoder();
     const reader = upstream.body.getReader();
+    const decoder = new TextDecoder();
+    const encoder = new TextEncoder();
     let buffer = "";
 
     const output = new ReadableStream({
@@ -93,36 +119,32 @@ export async function POST(req) {
               if (!payload || payload === "[DONE]") continue;
               try {
                 const parsed = JSON.parse(payload);
-                const token = parsed.choices?.[0]?.delta?.content;
-                if (typeof token === "string" && token.length) {
-                  controller.enqueue(encoder.encode(event({ token })));
+                const delta = parsed.choices?.[0]?.delta?.content;
+                if (typeof delta === "string" && delta) {
+                  controller.enqueue(encoder.encode(makeEvent({ token: delta })));
                 }
               } catch {
-                // Ignore incomplete or non-JSON provider events.
+                // Ignore malformed provider events without terminating the stream.
               }
             }
             if (events.length) return;
           }
         } catch {
-          controller.enqueue(encoder.encode(event({ error: "The response stream was interrupted. Please try again." })));
+          controller.enqueue(encoder.encode(makeEvent({ error: "The model stream was interrupted. Please retry the request." })));
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));
           controller.close();
         }
       },
       async cancel() {
         await reader.cancel().catch(() => {});
-      },
+      }
     });
 
-    return new Response(output, {
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-      },
-    });
-  } catch {
-    return Response.json({ error: "Unable to process request" }, { status: 500 });
+    return streamResponse(output);
+  } catch (error) {
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+      return Response.json({ error: "The model provider timed out. Please try again." }, { status: 504 });
+    }
+    return Response.json({ error: "Unable to process the request." }, { status: 500 });
   }
 }
