@@ -10,7 +10,53 @@ export default function Home(){
  useEffect(()=>{feed.current?.scrollTo({top:feed.current.scrollHeight,behavior:"smooth"})},[messages,busy]);
  function newChat(){setActive("");setMessages(starter);setInput("")}
  function choose(c){setActive(c.id);setMessages(c.messages)}
- async function send(value=input){const q=value.trim();if(!q||busy)return;const userMsg={role:"user",content:q};const next=[...messages,userMsg];setMessages(next);setInput("");setBusy(true);let id=active||crypto.randomUUID();setActive(id);try{const r=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:q,history:messages.slice(-10)})});const d=await r.json();const updated=[...next,{role:"assistant",content:d.reply||d.error||"I couldn't complete that request."}];setMessages(updated);setChats(old=>[{id,title:q.slice(0,42),messages:updated,updatedAt:Date.now()},...old.filter(c=>c.id!==id)].slice(0,30))}catch{const updated=[...next,{role:"assistant",content:"I couldn't reach the assistant service. Please try again."}];setMessages(updated);setChats(old=>[{id,title:q.slice(0,42),messages:updated,updatedAt:Date.now()},...old.filter(c=>c.id!==id)].slice(0,30))}finally{setBusy(false)}}
+ async function send(value=input){
+  const q=value.trim();if(!q||busy)return;
+  const userMsg={role:"user",content:q};
+  const id=active||crypto.randomUUID();
+  const next=[...messages,userMsg,{role:"assistant",content:""}];
+  setMessages(next);setInput("");setBusy(true);setActive(id);
+  let answer="";
+  const save=(content)=>{
+   const updated=[...next.slice(0,-1),{role:"assistant",content}];
+   setMessages(updated);
+   setChats(old=>[{id,title:q.slice(0,42),messages:updated,updatedAt:Date.now()},...old.filter(c=>c.id!==id)].slice(0,30));
+  };
+  try{
+   const r=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:q,history:messages.slice(-10)})});
+   if(!r.ok)throw new Error("Request failed ("+r.status+")");
+   const type=r.headers.get("content-type")||"";
+   if(!type.includes("text/event-stream")){
+    const d=await r.json();answer=d.reply||d.error||"I couldn't complete that request.";save(answer);
+   }else{
+    if(!r.body)throw new Error("Streaming is unavailable in this browser.");
+    const reader=r.body.getReader(),decoder=new TextDecoder();let buffer="";
+    while(true){
+     const {value,done}=await reader.read();
+     if(done)break;
+     buffer+=decoder.decode(value,{stream:true});
+     const events=buffer.split("\\n\\n");buffer=events.pop()||"";
+     for(const raw of events){
+      const line=raw.split("\\n").find(part=>part.startsWith("data:"));
+      if(!line)continue;
+      const payload=line.slice(5).trim();
+      if(payload==="[DONE]")continue;
+      try{
+       const data=JSON.parse(payload);
+       if(data.error)answer+="\\n\\n"+data.error;
+       if(typeof data.token==="string")answer+=data.token;
+       save(answer);
+      }catch{}
+     }
+    }
+    if(!answer)answer="The provider returned an empty response.";
+    save(answer);
+   }
+  }catch(error){
+   answer=error.message==="Failed to fetch"?"I couldn't reach the assistant service. Please try again.":(error.message||"I couldn't complete that request.");
+   save(answer);
+  }finally{setBusy(false)}
+ }
  function voice(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert("Speech recognition isn't available in this browser.");return}if(listening){rec.current?.stop();setListening(false);return}const r=new SR();rec.current=r;r.lang="en-IN";r.onresult=e=>send(e.results[0][0].transcript);r.onend=()=>setListening(false);r.onerror=()=>setListening(false);r.start();setListening(true)}
  const welcome=messages.length===1&&!active;
  return <main className="app-shell">
