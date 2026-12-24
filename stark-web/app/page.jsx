@@ -79,6 +79,7 @@ export default function Home() {
   const activeIdRef = useRef("");
   const recognitionRef = useRef(null);
   const finalTranscriptRef = useRef("");
+  const recognitionFailedRef = useRef(false);
   const inputAtRecognitionStartRef = useRef("");
   const controllerRef = useRef(null);
   const inputRef = useRef(null);
@@ -273,6 +274,7 @@ export default function Home() {
     setVoiceError("");
     setTranscriptPreview("");
     finalTranscriptRef.current = "";
+    recognitionFailedRef.current = false;
     inputAtRecognitionStartRef.current = input.trim();
     try {
       const recognition = new SpeechRecognition();
@@ -300,9 +302,10 @@ export default function Home() {
         setListening(false);
         setTranscriptPreview("");
         const finalText = finalTranscriptRef.current.trim();
-        if (!finalText) setVoiceError("I didn't catch that. Check microphone permission and try again.");
+        if (!finalText && !recognitionFailedRef.current) setVoiceError("I didn't catch that. Check microphone permission and try again.");
       };
       recognition.onerror = (event) => {
+        recognitionFailedRef.current = true;
         setListening(false);
         setTranscriptPreview("");
         const messages = {
