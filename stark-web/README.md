@@ -35,9 +35,18 @@ Redeploy after changing environment variables. The key must never be placed in c
 
 The provider must support the OpenAI-compatible `POST /chat/completions` streaming format.
 
+## Phase 2 — Voice intelligence
+
+- Voice input uses the browser SpeechRecognition API where available, with English (India), English (US) and Hindi (India) language choices.
+- Interim transcription is shown separately; final speech is inserted into the composer so the operator can review and edit before sending.
+- Permission denial, unavailable speech service, missing microphone, no-speech and network errors are surfaced in the interface.
+- Spoken replies use the browser SpeechSynthesis API, with automatic or manually selected installed voices and a stop-audio control.
+- Voice services are browser/device-dependent. Speech recognition may require a network connection and a supported browser. No audio is recorded or uploaded by JARVIS itself; the browser speech service may process audio according to its own provider policy.
+- There is no always-on microphone or background wake-word listener. The visible WAKE JARVIS sequence is an explicit user action; true wake-word detection needs a dedicated native/foreground runtime and explicit microphone permission.
+
 ## Current capability status
 
-- Working: conversations, browser-local session storage, session search, operating profile selection, streamed output, stop generation, optional speech output, browser speech input (where supported), system health check.
+- Working: conversations, browser-local session storage, session search, operating profile selection, streamed output, stop generation, optional speech output with voice selection, browser speech input with language selection and error handling (where supported), system health check.
 - Requires provider configuration: full model reasoning.
 - Not implemented yet: account login, cross-device sync, durable long-term memory, live web search, file ingestion, external tool connections, device control and background wake-word listening.
 
