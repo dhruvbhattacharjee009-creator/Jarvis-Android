@@ -60,6 +60,12 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceOutput, setVoiceOutput] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState("en-IN");
+  const [voiceChoices, setVoiceChoices] = useState([]);
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState("");
+  const [voiceError, setVoiceError] = useState("");
+  const [transcriptPreview, setTranscriptPreview] = useState("");
+  const [speaking, setSpeaking] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -72,6 +78,8 @@ export default function Home() {
   const feedRef = useRef(null);
   const activeIdRef = useRef("");
   const recognitionRef = useRef(null);
+  const finalTranscriptRef = useRef("");
+  const inputAtRecognitionStartRef = useRef("");
   const controllerRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -108,6 +116,14 @@ export default function Home() {
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 30000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    const refreshVoices = () => setVoiceChoices(window.speechSynthesis.getVoices());
+    refreshVoices();
+    window.speechSynthesis.addEventListener?.("voiceschanged", refreshVoices);
+    return () => window.speechSynthesis.removeEventListener?.("voiceschanged", refreshVoices);
   }, []);
 
   const checkCore = useCallback(async () => {
@@ -213,19 +229,40 @@ export default function Home() {
     }
   }
 
+  function stopSpeaking() {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setSpeaking(false);
+  }
+
   function speak(text) {
     if (!voiceOutput || typeof window === "undefined" || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text.replace(/[#*_\`>]/g, " ").slice(0, 12000));
-    utterance.lang = "en-IN";
-    utterance.rate = 1;
+    stopSpeaking();
+    const spokenText = text
+      .replace(/\`{3}[\s\S]*?\`{3}/g, " Code block omitted. ")
+      .replace(/!\\[[^\\]]*\\]\\([^)]*\\)/g, "")
+      .replace(/\\[([^\\]]+)\\]\\([^)]*\\)/g, "$1")
+      .replace(/[#*_~>]/g, " ")
+      .replace(/\\s+/g, " ")
+      .trim()
+      .slice(0, 12000);
+    if (!spokenText) return;
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.lang = voiceLanguage;
+    utterance.rate = 0.98;
+    const voice = voiceChoices.find((item) => item.voiceURI === selectedVoiceURI) ||
+      voiceChoices.find((item) => item.lang.toLowerCase() === voiceLanguage.toLowerCase()) ||
+      voiceChoices.find((item) => item.lang.toLowerCase().startsWith(voiceLanguage.split("-")[0].toLowerCase()));
+    if (voice) utterance.voice = voice;
+    utterance.onstart = () => setSpeaking(true);
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(utterance);
   }
 
   function toggleVoiceInput() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      window.alert("Speech recognition is not available in this browser. Try a supported desktop browser or use your keyboard microphone.");
+      setVoiceError("Voice input is not supported by this browser. Use your keyboard microphone or a supported browser.");
       return;
     }
     if (listening) {
@@ -233,19 +270,56 @@ export default function Home() {
       setListening(false);
       return;
     }
-    const recognition = new SpeechRecognition();
-    recognition.lang = "en-IN";
-    recognition.interimResults = true;
-    recognition.continuous = false;
-    recognition.onresult = (event) => {
-      const transcript = Array.from(event.results).map((result) => result[0].transcript).join("");
-      setInput(transcript);
-    };
-    recognition.onend = () => setListening(false);
-    recognition.onerror = () => setListening(false);
-    recognitionRef.current = recognition;
-    recognition.start();
-    setListening(true);
+    setVoiceError("");
+    setTranscriptPreview("");
+    finalTranscriptRef.current = "";
+    inputAtRecognitionStartRef.current = input.trim();
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = voiceLanguage;
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+      recognition.onstart = () => {
+        setListening(true);
+        setVoiceError("");
+      };
+      recognition.onresult = (event) => {
+        let interim = "";
+        for (let index = event.resultIndex; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          if (result.isFinal) finalTranscriptRef.current += result[0].transcript + " ";
+          else interim += result[0].transcript;
+        }
+        const finalText = finalTranscriptRef.current.trim();
+        setTranscriptPreview(interim);
+        const base = inputAtRecognitionStartRef.current;
+        setInput([base, finalText].filter(Boolean).join(base && finalText ? " " : ""));
+      };
+      recognition.onend = () => {
+        setListening(false);
+        setTranscriptPreview("");
+        const finalText = finalTranscriptRef.current.trim();
+        if (!finalText) setVoiceError("I didn't catch that. Check microphone permission and try again.");
+      };
+      recognition.onerror = (event) => {
+        setListening(false);
+        setTranscriptPreview("");
+        const messages = {
+          "not-allowed": "Microphone permission was denied. Allow microphone access in your browser settings.",
+          "service-not-allowed": "The browser's speech service is unavailable for this site.",
+          "no-speech": "No speech detected. Try again a little closer to the microphone.",
+          "audio-capture": "No microphone was detected. Check your device input settings.",
+          "network": "Speech recognition needs a network connection in this browser."
+        };
+        setVoiceError(messages[event.error] || ("Voice input stopped: " + event.error + "."));
+      };
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch (error) {
+      setListening(false);
+      setVoiceError(error.message || "The microphone could not be started. Check browser permission and try again.");
+    }
   }
 
   async function send(value = input) {
@@ -379,7 +453,7 @@ export default function Home() {
           </div>
           <div className="system-bar-right">
             <span className="clock-readout">{formatClock(clock)}</span>
-            <button className={"voice-output-toggle" + (voiceOutput ? " enabled" : "")} onClick={() => { setVoiceOutput((value) => !value); if (voiceOutput && window.speechSynthesis) window.speechSynthesis.cancel(); }} title="Toggle spoken responses"><span>◖</span> VOICE {voiceOutput ? "ON" : "OFF"}</button>
+            <button className={"voice-output-toggle" + (voiceOutput ? " enabled" : "")} onClick={() => { const next = !voiceOutput; setVoiceOutput(next); if (!next) stopSpeaking(); }} title="Toggle spoken responses" aria-pressed={voiceOutput}><span>◖</span> VOICE {voiceOutput ? "ON" : "OFF"}</button>
             <button className={"icon-button inspector-trigger" + (inspectorOpen ? " pressed" : "")} onClick={() => setInspectorOpen((value) => !value)} aria-label="Toggle system inspector">☷</button>
           </div>
         </header>
@@ -417,15 +491,15 @@ export default function Home() {
 
             <div className="command-composer-wrap">
               <form className="command-composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
-                <div className="composer-topline"><span className="composer-mode-dot" /><span>{modeInfo.label.toUpperCase()} CHANNEL</span><span className="composer-secure">LOCAL SESSION</span></div>
+                <div className="composer-topline"><span className="composer-mode-dot" /><span>{modeInfo.label.toUpperCase()} CHANNEL</span><span className="composer-secure">LOCAL SESSION</span><label className="voice-language-label" htmlFor="voice-language">INPUT</label><select id="voice-language" className="voice-language" value={voiceLanguage} onChange={(event) => setVoiceLanguage(event.target.value)} aria-label="Voice language"><option value="en-IN">EN-IN</option><option value="en-US">EN-US</option><option value="hi-IN">HI-IN</option></select></div>
                 <textarea ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); } }} placeholder="Give JARVIS an objective…" rows={2} />
                 <div className="composer-controls"><div className="composer-hint"><kbd>↵</kbd> send <span>·</span> <kbd>⇧ ↵</kbd> new line</div>
-                  <div className="composer-actions"><button type="button" className={"mic-control" + (listening ? " recording" : "")} onClick={toggleVoiceInput} title="Voice input" aria-label="Voice input">⌁</button>
+                  <div className="composer-actions">{speaking && <button type="button" className="stop-control audio-stop" onClick={stopSpeaking}><span>■</span> Audio</button>}<button type="button" className={"mic-control" + (listening ? " recording" : "")} onClick={toggleVoiceInput} title={listening ? "Stop voice input" : "Start voice input"} aria-label={listening ? "Stop voice input" : "Start voice input"} aria-pressed={listening}>⌁</button>
                     {busy ? <button type="button" className="stop-control" onClick={stopResponse}><span>■</span> Stop</button> : <button type="submit" className="execute-control" disabled={!input.trim()}><span>Execute</span><b>↗</b></button>}
                   </div>
                 </div>
               </form>
-              <div className="composer-footnote">JARVIS CORE <span>·</span> {providerReady ? "AI PROVIDER CONFIGURED" : "MODEL PROVIDER NOT CONFIGURED"} <span>·</span> VERIFY CRITICAL OUTPUTS</div>
+              <div className="voice-feedback" aria-live="polite">{listening ? <><i className="listening-pulse" /> Listening in {voiceLanguage}… speak now</> : speaking ? "JARVIS is speaking…" : transcriptPreview ? "Recognising: " + transcriptPreview : voiceError ? voiceError : voiceOutput ? "Spoken replies enabled" : "Voice ready · activate microphone to speak"}</div><div className="composer-footnote">JARVIS CORE <span>·</span> {providerReady ? "AI PROVIDER CONFIGURED" : "MODEL PROVIDER NOT CONFIGURED"} <span>·</span> VERIFY CRITICAL OUTPUTS</div>
             </div>
           </section>
 
