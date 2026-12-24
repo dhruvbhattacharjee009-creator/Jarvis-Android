@@ -1,70 +1,399 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-const starter=[{role:"assistant",content:"Hello. I'm JARVIS. What would you like to work on today?"}];
-const suggestions=[["⌕","Research a topic","Explore a subject and understand the key ideas."],["⌘","Write or create","Draft, plan, code, or develop an idea."],["⌁","Solve a problem","Break a complex problem into clear steps."],["▤","Learn something","Get a structured explanation at your level."]];
-export default function Home(){
- const [chats,setChats]=useState([]),[active,setActive]=useState(""),[messages,setMessages]=useState(starter),[input,setInput]=useState(""),[busy,setBusy]=useState(false),[listening,setListening]=useState(false),[sidebar,setSidebar]=useState(true);
- const feed=useRef(null),rec=useRef(null);
- useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem("jarvis-chats")||"[]");if(saved.length){setChats(saved);setActive(saved[0].id);setMessages(saved[0].messages)}}catch{}},[]);
- useEffect(()=>{if(chats.length)localStorage.setItem("jarvis-chats",JSON.stringify(chats))},[chats]);
- useEffect(()=>{feed.current?.scrollTo({top:feed.current.scrollHeight,behavior:"smooth"})},[messages,busy]);
- function newChat(){setActive("");setMessages(starter);setInput("")}
- function choose(c){setActive(c.id);setMessages(c.messages)}
- async function send(value=input){
-  const q=value.trim();if(!q||busy)return;
-  const userMsg={role:"user",content:q};
-  const id=active||crypto.randomUUID();
-  const next=[...messages,userMsg,{role:"assistant",content:""}];
-  setMessages(next);setInput("");setBusy(true);setActive(id);
-  let answer="";
-  const save=(content)=>{
-   const updated=[...next.slice(0,-1),{role:"assistant",content}];
-   setMessages(updated);
-   setChats(old=>[{id,title:q.slice(0,42),messages:updated,updatedAt:Date.now()},...old.filter(c=>c.id!==id)].slice(0,30));
-  };
-  try{
-   const r=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:q,history:messages.slice(-10)})});
-   if(!r.ok)throw new Error("Request failed ("+r.status+")");
-   const type=r.headers.get("content-type")||"";
-   if(!type.includes("text/event-stream")){
-    const d=await r.json();answer=d.reply||d.error||"I couldn't complete that request.";save(answer);
-   }else{
-    if(!r.body)throw new Error("Streaming is unavailable in this browser.");
-    const reader=r.body.getReader(),decoder=new TextDecoder();let buffer="";
-    while(true){
-     const {value,done}=await reader.read();
-     if(done)break;
-     buffer+=decoder.decode(value,{stream:true});
-     const events=buffer.split("\n\n");buffer=events.pop()||"";
-     for(const raw of events){
-      const line=raw.split("\n").find(part=>part.startsWith("data:"));
-      if(!line)continue;
-      const payload=line.slice(5).trim();
-      if(payload==="[DONE]")continue;
-      try{
-       const data=JSON.parse(payload);
-       if(data.error)answer+="\n\n"+data.error;
-       if(typeof data.token==="string")answer+=data.token;
-       save(answer);
-      }catch{}
-     }
+import { ASSISTANT_MODES, DEFAULT_ASSISTANT_MODE } from "../lib/assistant-modes";
+
+const STORAGE_KEY = "jarvis-sessions-v2";
+const LEGACY_KEY = "jarvis-chats";
+const INITIAL_MESSAGE = { role: "assistant", content: "Good to have you here. I'm JARVIS. What are we working on?" };
+const SUGGESTIONS = [
+  { icon: "⌘", title: "Think through an idea", prompt: "Help me think through this idea: " },
+  { icon: "⌬", title: "Design a system", prompt: "Help me architect a robust system for: " },
+  { icon: "⌁", title: "Learn something deeply", prompt: "Teach me this from first principles: " },
+  { icon: "◈", title: "Prepare a briefing", prompt: "Prepare a concise briefing on: " }
+];
+
+function ArcCore({ active = false, compact = false }) {
+  return (
+    <div className={"arc-core" + (active ? " is-active" : "") + (compact ? " compact" : "")} aria-label="JARVIS core">
+      <div className="arc-orbit orbit-one" />
+      <div className="arc-orbit orbit-two" />
+      <div className="arc-orbit orbit-three" />
+      <div className="arc-center"><span>J</span></div>
+      <i className="arc-node node-one" /><i className="arc-node node-two" /><i className="arc-node node-three" />
+    </div>
+  );
+}
+
+function formatClock(date) {
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function createSessionId() {
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : "session-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+}
+
+function normalizeSessions(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item) => item && typeof item.id === "string" && Array.isArray(item.messages))
+    .slice(0, 40)
+    .map((item) => ({
+      id: item.id,
+      title: String(item.title || "Untitled session").slice(0, 80),
+      mode: Object.hasOwn(ASSISTANT_MODES, item.mode) ? item.mode : DEFAULT_ASSISTANT_MODE,
+      messages: item.messages.filter((message) => message && ["user", "assistant"].includes(message.role))
+        .map((message) => ({ role: message.role, content: String(message.content || "") })).slice(-100),
+      updatedAt: Number(item.updatedAt) || Date.now()
+    }));
+}
+
+export default function Home() {
+  const [sessions, setSessions] = useState([]);
+  const [activeId, setActiveId] = useState("");
+  const [messages, setMessages] = useState([INITIAL_MESSAGE]);
+  const [mode, setMode] = useState(DEFAULT_ASSISTANT_MODE);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceOutput, setVoiceOutput] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [clock, setClock] = useState(new Date());
+  const [coreStatus, setCoreStatus] = useState("checking");
+  const [providerReady, setProviderReady] = useState(false);
+  const feedRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const controllerRef = useRef(null);
+  const inputRef = useRef(null);
+
+  const activeSession = sessions.find((session) => session.id === activeId);
+  const modeInfo = ASSISTANT_MODES[mode] || ASSISTANT_MODES[DEFAULT_ASSISTANT_MODE];
+  const visibleSessions = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return sessions;
+    return sessions.filter((session) => session.title.toLowerCase().includes(query) ||
+      session.messages.some((message) => message.content.toLowerCase().includes(query)));
+  }, [sessions, search]);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY) || "[]";
+      const loaded = normalizeSessions(JSON.parse(stored));
+      setSessions(loaded);
+      if (loaded.length) {
+        setActiveId(loaded[0].id);
+        setMessages(loaded[0].messages.length ? loaded[0].messages : [INITIAL_MESSAGE]);
+        setMode(loaded[0].mode);
+      }
+    } catch {
+      setSessions([]);
     }
-    if(!answer)answer="The provider returned an empty response.";
-    save(answer);
-   }
-  }catch(error){
-   answer=error.message==="Failed to fetch"?"I couldn't reach the assistant service. Please try again.":(error.message||"I couldn't complete that request.");
-   save(answer);
-  }finally{setBusy(false)}
- }
- function voice(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert("Speech recognition isn't available in this browser.");return}if(listening){rec.current?.stop();setListening(false);return}const r=new SR();rec.current=r;r.lang="en-IN";r.onresult=e=>send(e.results[0][0].transcript);r.onend=()=>setListening(false);r.onerror=()=>setListening(false);r.start();setListening(true)}
- const welcome=messages.length===1&&!active;
- return <main className="app-shell">
- {sidebar&&<aside className="sidebar"><div className="side-brand"><div className="brand-mark">J</div><span>JARVIS<small>PERSONAL AI</small></span><button className="icon-button side-close" onClick={()=>setSidebar(false)}>‹</button></div><button className="new-chat" onClick={newChat}><b>＋</b> New chat</button><button className="side-link">⌕ <span>Search chats</span><kbd>⌘ K</kbd></button><div className="side-label">WORKSPACE</div><button className="side-link">▦ <span>Explore capabilities</span></button><button className="side-link">▤ <span>Saved</span></button><div className="history-label">RECENT</div><div className="history-list">{chats.map(c=><button key={c.id} className={"history-item "+(active===c.id?"active":"")} onClick={()=>choose(c)}>{c.title}</button>)}</div><div className="side-bottom"><div className="profile-avatar">D</div><div className="profile-copy">Operator<small>Personal workspace</small></div><button className="icon-button">•••</button></div></aside>}
- <section className="main-panel"><header className="topbar"><div className="top-left"><button className="icon-button menu-toggle" onClick={()=>setSidebar(!sidebar)}>☰</button><span className="crumb">JARVIS <span>/</span> {active?"Conversation":"New conversation"}</span></div><div className="top-right"><span className="model-pill"><i/> Assistant <span>⌄</span></span><button className="icon-button">⋯</button></div></header>
- <div className="conversation" ref={feed}>{welcome?<div className="welcome"><div className="welcome-symbol"><span>J</span></div><div className="eyebrow">YOUR PERSONAL ASSISTANT</div><h1>What can I help you with?</h1><p>Think through ideas, solve problems, create things, or simply ask.</p><div className="suggestions">{suggestions.map(([icon,title,desc])=><button key={title} className="suggestion" onClick={()=>setInput(title+": ")}><span className="suggestion-icon">{icon}</span><b>{title}</b><small>{desc}</small><span className="suggestion-arrow">↗</span></button>)}</div></div>:<div className="message-list">{messages.map((m,i)=><div className={"message-row "+m.role} key={i}>{m.role==="assistant"?<div className="assistant-avatar">J</div>:null}<div className="message-content"><div className="message-author">{m.role==="assistant"?"JARVIS":"You"}</div><div className="message-text"><ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown></div></div></div>)}{busy&&<div className="message-row assistant"><div className="assistant-avatar">J</div><div className="message-content"><div className="message-author">JARVIS</div><div className="typing"><i/><i/><i/></div></div></div>}</div>}</div>
- <div className="composer-wrap"><form className="composer" onSubmit={e=>{e.preventDefault();send()}}><textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}}} placeholder="Message JARVIS…" rows={1}/><div className="composer-tools"><div className="tool-left"><button type="button" className="tool-button" title="Attachments (coming soon)" onClick={()=>alert("File attachments are not enabled yet.")}>＋ <span>Attach</span></button><button type="button" className="tool-button" title="Tools (coming soon)">⌘ <span>Tools</span></button></div><div className="tool-right"><button type="button" className={"voice-button "+(listening?"recording":"")} onClick={voice} title="Voice input">⌁</button><button className="send-button" disabled={!input.trim()||busy} aria-label="Send message">↑</button></div></div></form><div className="disclaimer">JARVIS can make mistakes. Verify important information.</div></div>
- </section></main>
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); } catch { /* storage quota or private mode */ }
+  }, [sessions]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const checkCore = useCallback(async () => {
+    setCoreStatus("checking");
+    try {
+      const response = await fetch("/api/health", { cache: "no-store" });
+      const data = await response.json();
+      setCoreStatus(response.ok && data.ok ? "online" : "offline");
+      setProviderReady(Boolean(data.aiReady));
+    } catch {
+      setCoreStatus("offline");
+      setProviderReady(false);
+    }
+  }, []);
+
+  useEffect(() => { checkCore(); }, [checkCore]);
+
+  useEffect(() => {
+    feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages, busy]);
+
+  useEffect(() => () => {
+    recognitionRef.current?.stop();
+    controllerRef.current?.abort();
+    if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
+  }, []);
+
+  function persistSession(id, title, nextMessages, nextMode = mode) {
+    const session = { id, title: title.slice(0, 80), mode: nextMode, messages: nextMessages, updatedAt: Date.now() };
+    setSessions((current) => [session, ...current.filter((item) => item.id !== id)].slice(0, 40));
+  }
+
+  function startNewSession() {
+    if (busy) controllerRef.current?.abort();
+    setActiveId("");
+    setMessages([INITIAL_MESSAGE]);
+    setMode(DEFAULT_ASSISTANT_MODE);
+    setInput("");
+    setSearch("");
+    setSidebarOpen(false);
+    inputRef.current?.focus();
+  }
+
+  function openSession(session) {
+    if (busy) controllerRef.current?.abort();
+    setActiveId(session.id);
+    setMessages(session.messages.length ? session.messages : [INITIAL_MESSAGE]);
+    setMode(session.mode || DEFAULT_ASSISTANT_MODE);
+    setSidebarOpen(false);
+  }
+
+  function changeMode(nextMode) {
+    if (!Object.hasOwn(ASSISTANT_MODES, nextMode)) return;
+    setMode(nextMode);
+    if (activeId) {
+      const title = activeSession?.title || "Untitled session";
+      persistSession(activeId, title, messages, nextMode);
+    }
+  }
+
+  function speak(text) {
+    if (!voiceOutput || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text.replace(/[#*_\`>]/g, " ").slice(0, 12000));
+    utterance.lang = "en-IN";
+    utterance.rate = 1;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function toggleVoiceInput() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      window.alert("Speech recognition is not available in this browser. Try a supported desktop browser or use your keyboard microphone.");
+      return;
+    }
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results).map((result) => result[0].transcript).join("");
+      setInput(transcript);
+    };
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => setListening(false);
+    recognitionRef.current = recognition;
+    recognition.start();
+    setListening(true);
+  }
+
+  async function send(value = input) {
+    const prompt = value.trim();
+    if (!prompt || busy) return;
+    const id = activeId || createSessionId();
+    const title = activeSession?.title || prompt.replace(/\s+/g, " ").slice(0, 48);
+    const history = messages.filter((message) => ["user", "assistant"].includes(message.role)).slice(-10);
+    const userMessage = { role: "user", content: prompt };
+    const assistantMessage = { role: "assistant", content: "" };
+    const next = [...messages, userMessage, assistantMessage];
+    setActiveId(id);
+    setMessages(next);
+    setInput("");
+    setBusy(true);
+    setSidebarOpen(false);
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    let answer = "";
+
+    const saveAnswer = (content) => {
+      const updated = [...next.slice(0, -1), { role: "assistant", content }];
+      setMessages(updated);
+      persistSession(id, title, updated, mode);
+    };
+
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: prompt, history, mode }),
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error("Request failed (" + response.status + ").");
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("text/event-stream")) {
+        const data = await response.json();
+        answer = data.reply || data.error || "I couldn't complete that request.";
+        saveAnswer(answer);
+      } else {
+        if (!response.body) throw new Error("Streaming is unavailable in this browser.");
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split("\n\n");
+          buffer = events.pop() || "";
+          for (const raw of events) {
+            const line = raw.split("\n").find((part) => part.startsWith("data:"));
+            if (!line) continue;
+            const payload = line.slice(5).trim();
+            if (!payload || payload === "[DONE]") continue;
+            try {
+              const data = JSON.parse(payload);
+              if (data.error) answer += (answer ? "\n\n" : "") + data.error;
+              if (typeof data.token === "string") answer += data.token;
+              saveAnswer(answer);
+            } catch { /* Ignore malformed provider events. */ }
+          }
+        }
+        if (!answer) answer = "The provider returned an empty response.";
+        saveAnswer(answer);
+      }
+      speak(answer);
+    } catch (error) {
+      if (error.name === "AbortError") {
+        const stopped = answer ? answer + "\n\n_Response stopped._" : "Response stopped.";
+        saveAnswer(stopped);
+      } else {
+        const failure = error.message || "I couldn't reach the assistant service. Please try again.";
+        answer = failure;
+        saveAnswer(failure);
+      }
+    } finally {
+      setBusy(false);
+      controllerRef.current = null;
+    }
+  }
+
+  function stopResponse() {
+    controllerRef.current?.abort();
+  }
+
+  const isWelcome = messages.length === 1 && !activeId;
+  const greeting = clock.getHours() < 12 ? "Good morning" : clock.getHours() < 18 ? "Good afternoon" : "Good evening";
+
+  return (
+    <main className="jarvis-shell">
+      {sidebarOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
+      <aside className={"command-rail" + (sidebarOpen ? " rail-open" : "")}>
+        <div className="brand-lockup">
+          <ArcCore compact />
+          <div><div className="brand-name">J.A.R.V.I.S.</div><div className="brand-subtitle">PERSONAL INTELLIGENCE</div></div>
+          <button className="rail-close icon-button" onClick={() => setSidebarOpen(false)} aria-label="Close navigation">×</button>
+        </div>
+
+        <button className="new-session-button" onClick={startNewSession}><span>＋</span> New session <kbd>⌘ N</kbd></button>
+
+        <div className="rail-section-label">COMMAND</div>
+        <button className="rail-action selected" onClick={() => setSidebarOpen(false)}><span className="rail-icon">⌘</span><span>Conversations</span><i className="rail-indicator" /></button>
+        <button className="rail-action" onClick={() => { setSearchOpen(true); setSearch(""); }}><span className="rail-icon">⌕</span><span>Find a session</span><kbd>⌘ F</kbd></button>
+
+        <div className="rail-section-label recent-heading"><span>RECENT SESSIONS</span><span>{sessions.length.toString().padStart(2, "0")}</span></div>
+        {searchOpen && <div className="session-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search sessions…" autoFocus /><button onClick={() => { setSearchOpen(false); setSearch(""); }} aria-label="Close search">×</button></div>}
+        <div className="session-list">
+          {visibleSessions.length ? visibleSessions.map((session) => (
+            <button key={session.id} className={"session-item" + (activeId === session.id ? " active" : "")} onClick={() => openSession(session)}>
+              <span className="session-dot" /><span className="session-title">{session.title}</span>
+            </button>
+          )) : <div className="empty-sessions">{search ? "No matching sessions." : "Your sessions will appear here."}</div>}
+        </div>
+
+        <div className="rail-footer">
+          <div className="operator-avatar">O</div>
+          <div className="operator-copy"><strong>Operator</strong><span>Local workspace</span></div>
+          <span className="footer-lock" title="Session history is stored on this device">⌑</span>
+        </div>
+      </aside>
+
+      <section className="operations-area">
+        <header className="system-bar">
+          <div className="system-bar-left">
+            <button className="icon-button menu-trigger" onClick={() => setSidebarOpen(true)} aria-label="Open navigation">☰</button>
+            <span className="system-path">STARK SYSTEMS <b>/</b> JARVIS CORE</span>
+            <span className="system-divider" />
+            <span className="system-state"><i className={coreStatus === "online" ? "online" : coreStatus === "offline" ? "offline" : "checking"} />{coreStatus === "online" ? "CORE ONLINE" : coreStatus === "offline" ? "CORE OFFLINE" : "INITIALISING"}</span>
+          </div>
+          <div className="system-bar-right">
+            <span className="clock-readout">{formatClock(clock)}</span>
+            <button className={"voice-output-toggle" + (voiceOutput ? " enabled" : "")} onClick={() => { setVoiceOutput((value) => !value); if (voiceOutput && window.speechSynthesis) window.speechSynthesis.cancel(); }} title="Toggle spoken responses"><span>◖</span> VOICE {voiceOutput ? "ON" : "OFF"}</button>
+            <button className={"icon-button inspector-trigger" + (inspectorOpen ? " pressed" : "")} onClick={() => setInspectorOpen((value) => !value)} aria-label="Toggle system inspector">☷</button>
+          </div>
+        </header>
+
+        <div className="workspace-grid">
+          <section className="core-workspace">
+            <div className="workspace-heading">
+              <div><div className="section-kicker">PERSONAL INTELLIGENCE SYSTEM <span>·</span> SESSION {activeId ? "ACTIVE" : "STANDBY"}</div>
+                <h1>{isWelcome ? "At your service." : activeSession?.title || "Active session"}</h1>
+                <p>{isWelcome ? "A considered response. A clear next move. Let's get to work." : "JARVIS is following this conversation and its selected operating profile."}</p>
+              </div>
+              <div className="mode-control"><label htmlFor="jarvis-mode">OPERATING MODE</label><select id="jarvis-mode" value={mode} onChange={(event) => changeMode(event.target.value)}>{Object.entries(ASSISTANT_MODES).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select></div>
+            </div>
+
+            {isWelcome ? (
+              <div className="welcome-deck">
+                <div className="core-stage"><div className="stage-grid" /><div className="stage-glow" /><ArcCore active /></div>
+                <div className="welcome-copy"><div className="welcome-greeting">{greeting}, Operator.</div><h2>What shall we<br /><em>accomplish?</em></h2><p>Ideas, engineering, research, decisions. Give me the objective and we'll work through it.</p></div>
+                <div className="suggestion-deck">{SUGGESTIONS.map((item) => <button className="mission-card" key={item.title} onClick={() => { setInput(item.prompt); inputRef.current?.focus(); }}><span className="mission-icon">{item.icon}</span><span className="mission-title">{item.title}</span><span className="mission-arrow">↗</span></button>)}</div>
+              </div>
+            ) : (
+              <div className="conversation-feed" ref={feedRef}>
+                <div className="conversation-meta"><span>{modeInfo.shortLabel} PROFILE</span><span>{messages.filter((item) => item.role === "user").length} USER INPUTS</span></div>
+                {messages.map((message, index) => (
+                  <article className={"transcript-row " + message.role} key={index}>
+                    {message.role === "assistant" ? <div className="transcript-mark"><ArcCore compact /></div> : <div className="user-mark">O</div>}
+                    <div className="transcript-body"><div className="transcript-label">{message.role === "assistant" ? "J.A.R.V.I.S. · CORE" : "OPERATOR"}</div>
+                      <div className="transcript-text">{message.role === "assistant" ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown> : message.content}</div>
+                    </div>
+                  </article>
+                ))}
+                {busy && <div className="stream-indicator"><i /><span>JARVIS IS PROCESSING</span><div className="stream-bars"><b /><b /><b /><b /><b /></div></div>}
+              </div>
+            )}
+
+            <div className="command-composer-wrap">
+              <form className="command-composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
+                <div className="composer-topline"><span className="composer-mode-dot" /><span>{modeInfo.label.toUpperCase()} CHANNEL</span><span className="composer-secure">LOCAL SESSION</span></div>
+                <textarea ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); } }} placeholder="Give JARVIS an objective…" rows={2} />
+                <div className="composer-controls"><div className="composer-hint"><kbd>↵</kbd> send <span>·</span> <kbd>⇧ ↵</kbd> new line</div>
+                  <div className="composer-actions"><button type="button" className={"mic-control" + (listening ? " recording" : "")} onClick={toggleVoiceInput} title="Voice input" aria-label="Voice input">⌁</button>
+                    {busy ? <button type="button" className="stop-control" onClick={stopResponse}><span>■</span> Stop</button> : <button type="submit" className="execute-control" disabled={!input.trim()}><span>Execute</span><b>↗</b></button>}
+                  </div>
+                </div>
+              </form>
+              <div className="composer-footnote">JARVIS CORE <span>·</span> {providerReady ? "AI PROVIDER CONFIGURED" : "MODEL PROVIDER NOT CONFIGURED"} <span>·</span> VERIFY CRITICAL OUTPUTS</div>
+            </div>
+          </section>
+
+          {inspectorOpen && <aside className="system-inspector">
+            <div className="inspector-header"><span>SYSTEM INSPECTOR</span><button className="icon-button inspector-close" onClick={() => setInspectorOpen(false)} aria-label="Close system inspector">×</button></div>
+            <div className="inspector-core"><ArcCore compact active={coreStatus === "online"} /><div><strong>JARVIS CORE</strong><span>{coreStatus === "online" ? "Operational" : coreStatus === "offline" ? "Connection unavailable" : "Checking services"}</span></div></div>
+            <div className="inspector-rule" />
+            <div className="inspector-block"><div className="inspector-label">ACTIVE PROFILE</div><div className="profile-name">{modeInfo.label}</div><p>{modeInfo.description}</p></div>
+            <div className="inspector-block"><div className="inspector-label">SYSTEM MODULES</div>
+              <div className="module-row"><span><i className={coreStatus === "online" ? "module-live" : "module-muted"} />Application API</span><b>{coreStatus === "online" ? "ONLINE" : coreStatus === "offline" ? "OFFLINE" : "CHECKING"}</b></div>
+              <div className="module-row"><span><i className={providerReady ? "module-live" : "module-muted"} />Model provider</span><b>{providerReady ? "READY" : "NOT SET"}</b></div>
+              <div className="module-row"><span><i className="module-live" />Session memory</span><b>ON DEVICE</b></div>
+              <div className="module-row"><span><i className="module-muted" />External tools</span><b>NOT CONNECTED</b></div>
+            </div>
+            <div className="inspector-block session-context"><div className="inspector-label">SESSION CONTEXT</div><div className="context-pair"><span>Current thread</span><b>{activeId ? "Active" : "New"}</b></div><div className="context-pair"><span>Messages</span><b>{messages.filter((item) => item.role === "user").length}</b></div><div className="context-pair"><span>Voice output</span><b>{voiceOutput ? "Enabled" : "Disabled"}</b></div></div>
+            <div className="inspector-bottom"><button onClick={checkCore}><span>↻</span> Run system check</button><p>History is stored in this browser. Provider credentials stay server-side.</p></div>
+          </aside>}
+        </div>
+      </section>
+    </main>
+  );
 }
