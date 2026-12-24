@@ -68,6 +68,7 @@ export default function Home() {
   const [coreStatus, setCoreStatus] = useState("checking");
   const [providerReady, setProviderReady] = useState(false);
   const feedRef = useRef(null);
+  const activeIdRef = useRef("");
   const recognitionRef = useRef(null);
   const controllerRef = useRef(null);
   const inputRef = useRef(null);
@@ -82,12 +83,14 @@ export default function Home() {
   }, [sessions, search]);
 
   useEffect(() => {
+    if (window.matchMedia("(max-width: 700px)").matches) setSidebarOpen(false);
     try {
       const stored = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY) || "[]";
       const loaded = normalizeSessions(JSON.parse(stored));
       setSessions(loaded);
       if (loaded.length) {
         setActiveId(loaded[0].id);
+        activeIdRef.current = loaded[0].id;
         setMessages(loaded[0].messages.length ? loaded[0].messages : [INITIAL_MESSAGE]);
         setMode(loaded[0].mode);
       }
@@ -138,6 +141,7 @@ export default function Home() {
   function startNewSession() {
     if (busy) controllerRef.current?.abort();
     setActiveId("");
+    activeIdRef.current = "";
     setMessages([INITIAL_MESSAGE]);
     setMode(DEFAULT_ASSISTANT_MODE);
     setInput("");
@@ -149,6 +153,7 @@ export default function Home() {
   function openSession(session) {
     if (busy) controllerRef.current?.abort();
     setActiveId(session.id);
+    activeIdRef.current = session.id;
     setMessages(session.messages.length ? session.messages : [INITIAL_MESSAGE]);
     setMode(session.mode || DEFAULT_ASSISTANT_MODE);
     setSidebarOpen(false);
@@ -164,7 +169,7 @@ export default function Home() {
   }
 
   function speak(text) {
-    if (!voiceOutput || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (!voiceOutput || typeof window === "undefined" || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text.replace(/[#*_\`>]/g, " ").slice(0, 12000));
     utterance.lang = "en-IN";
@@ -208,6 +213,7 @@ export default function Home() {
     const assistantMessage = { role: "assistant", content: "" };
     const next = [...messages, userMessage, assistantMessage];
     setActiveId(id);
+    activeIdRef.current = id;
     setMessages(next);
     setInput("");
     setBusy(true);
@@ -218,7 +224,7 @@ export default function Home() {
 
     const saveAnswer = (content) => {
       const updated = [...next.slice(0, -1), { role: "assistant", content }];
-      setMessages(updated);
+      if (activeIdRef.current === id) setMessages(updated);
       persistSession(id, title, updated, mode);
     };
 
