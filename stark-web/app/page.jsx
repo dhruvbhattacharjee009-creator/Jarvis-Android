@@ -67,6 +67,8 @@ export default function Home() {
   const [clock, setClock] = useState(new Date());
   const [coreStatus, setCoreStatus] = useState("checking");
   const [providerReady, setProviderReady] = useState(false);
+  const [wakeSequence, setWakeSequence] = useState(false);
+  const wakeTimerRef = useRef(null);
   const feedRef = useRef(null);
   const activeIdRef = useRef("");
   const recognitionRef = useRef(null);
@@ -156,12 +158,29 @@ export default function Home() {
   useEffect(() => () => {
     recognitionRef.current?.stop();
     controllerRef.current?.abort();
+    if (wakeTimerRef.current) window.clearTimeout(wakeTimerRef.current);
     if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
   }, []);
 
   function persistSession(id, title, nextMessages, nextMode = mode) {
     const session = { id, title: title.slice(0, 80), mode: nextMode, messages: nextMessages, updatedAt: Date.now() };
     setSessions((current) => [session, ...current.filter((item) => item.id !== id)].slice(0, 40));
+  }
+
+  function wakeJarvis() {
+    if (wakeSequence) return;
+    setWakeSequence(true);
+    if ("speechSynthesis" in window && "SpeechSynthesisUtterance" in window) {
+      window.speechSynthesis.cancel();
+      const greeting = new SpeechSynthesisUtterance("JARVIS systems online. At your service, Operator.");
+      greeting.lang = "en-IN";
+      greeting.rate = 0.94;
+      window.speechSynthesis.speak(greeting);
+    }
+    wakeTimerRef.current = window.setTimeout(() => {
+      setWakeSequence(false);
+      inputRef.current?.focus();
+    }, 2600);
   }
 
   function startNewSession() {
@@ -377,8 +396,8 @@ export default function Home() {
 
             {isWelcome ? (
               <div className="welcome-deck">
-                <div className="core-stage"><div className="stage-grid" /><div className="stage-glow" /><ArcCore active /></div>
-                <div className="welcome-copy"><div className="welcome-greeting">{greeting}, Operator.</div><h2>What shall we<br /><em>accomplish?</em></h2><p>Ideas, engineering, research, decisions. Give me the objective and we'll work through it.</p></div>
+                <div className={"core-stage" + (wakeSequence ? " waking" : "")}><div className="stage-grid" /><div className="stage-glow" /><div className="wake-scan" /><ArcCore active /><div className="wake-readout">{wakeSequence ? "INITIALISING CORE · ESTABLISHING LINK" : "CORE STANDBY · AWAITING OPERATOR"}</div></div>
+                <div className="welcome-copy"><div className="welcome-greeting">{greeting}, Operator.</div><h2>{wakeSequence ? <>Systems<br /><em>online.</em></> : <>Intelligence,<br /><em>at your command.</em></>}</h2><p>{wakeSequence ? "Core initialisation complete. Establishing your workspace." : "A focused workspace for thinking, building, researching and making better decisions."}</p><button className="wake-button" onClick={wakeJarvis} disabled={wakeSequence}><span className="wake-button-icon">⏻</span>{wakeSequence ? "INITIALISING JARVIS" : "WAKE JARVIS"}<span className="wake-button-arrow">↗</span></button></div>
                 <div className="suggestion-deck">{SUGGESTIONS.map((item) => <button className="mission-card" key={item.title} onClick={() => { setInput(item.prompt); inputRef.current?.focus(); }}><span className="mission-icon">{item.icon}</span><span className="mission-title">{item.title}</span><span className="mission-arrow">↗</span></button>)}</div>
               </div>
             ) : (
