@@ -295,3 +295,15 @@ kbd{font:10px var(--mono);color:#6f8492;background:rgba(255,255,255,.035);border
 .wake-button-icon{font-size:15px;color:#a8d8dc}
 .wake-button-arrow{margin-left:8px;color:#a8d8dc;font-size:14px}
 @media(max-width:700px){.wake-readout{bottom:7px;font-size:7px;letter-spacing:.8px}.wake-button{margin-top:15px;height:39px}}
+
+/* Phase 2 — voice interaction controls and accessible live feedback */
+.voice-language-label{margin-left:auto;color:#637d8a;font:8px var(--mono);letter-spacing:.7px}
+.voice-language{height:23px;max-width:75px;border:1px solid rgba(142,177,196,.16);border-radius:3px;background:#111c25;color:#a9c2ce;padding:0 4px;font:8px var(--mono);outline:none}
+.voice-language:focus-visible,.mic-control:focus-visible,.voice-output-toggle:focus-visible{outline:2px solid #9bd9e8;outline-offset:3px}
+.voice-feedback{min-height:17px;padding:5px 2px 0;color:#718c9a;font-size:9px;line-height:1.4}
+.voice-feedback:has(.listening-pulse){color:#b9dfe5}
+.listening-pulse{display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:#e58d9a;box-shadow:0 0 0 4px rgba(229,141,154,.12);animation:voice-pulse .9s ease-in-out infinite alternate}
+@keyframes voice-pulse{to{box-shadow:0 0 0 8px rgba(229,141,154,0)}}
+.audio-stop{border-color:rgba(143,219,243,.3);color:#b8d9e5}
+.mic-control.recording{position:relative}
+@media(max-width:700px){.voice-language-label{margin-left:auto}.voice-language{max-width:66px}.voice-feedback{font-size:8px;min-height:19px}}
