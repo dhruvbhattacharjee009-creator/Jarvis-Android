@@ -1,0 +1,1 @@
+export async function GET(){return Response.json({ok:true,service:"jarvis-core",version:"0.1.0",providerConfigured:Boolean(process.env.AI_API_KEY),timestamp:new Date().toISOString()})}
