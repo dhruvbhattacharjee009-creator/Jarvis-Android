@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ASSISTANT_MODES, DEFAULT_ASSISTANT_MODE } from "../lib/assistant-modes";
 import { authClient } from "../lib/auth/client";
+import { generateLocalReply, getLocalModelStatus } from "../lib/ai-core/local-browser";
 
 const STORAGE_KEY = "jarvis-sessions-v2";
 const LEGACY_KEY = "jarvis-chats";
@@ -508,6 +509,24 @@ export default function Home() {
         body: JSON.stringify({ message: prompt, history, mode, persona: personaOverride || persona }),
         signal: controller.signal
       });
+      if (response.status === 503) {
+        const unavailable = await response.json().catch(() => ({}));
+        if (unavailable.code === "LOCAL_INFERENCE_AVAILABLE") {
+          const localReply = await generateLocalReply({
+            prompt,
+            history,
+            persona: personaOverride || persona,
+            mode: modeInfo,
+            onProgress: (status) => setCloudStatus(status)
+          });
+          answer = localReply;
+          saveAnswer(answer);
+          setCloudStatus("LOCAL AI");
+          speak(answer, personaOverride || persona);
+          return;
+        }
+        throw new Error(unavailable.error || "The AI provider is unavailable.");
+      }
       if (!response.ok) throw new Error("Request failed (" + response.status + ").");
       const contentType = response.headers.get("content-type") || "";
       if (!contentType.includes("text/event-stream")) {
