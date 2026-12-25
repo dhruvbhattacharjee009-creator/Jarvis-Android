@@ -1,17 +1,14 @@
-import { resolveModelRoute } from "../../../lib/ai-core/router";
+import { getModelProfileStatus } from "../../../lib/ai-core/router";
 
 export async function GET() {
   const aiReady = Boolean(process.env.AI_API_KEY && process.env.AI_MODEL);
   const databaseReady = Boolean(process.env.DATABASE_URL);
   const authReady = Boolean(process.env.NEON_AUTH_BASE_URL && process.env.NEON_AUTH_COOKIE_SECRET);
-  const modelProfiles = ["fast", "reasoning", "code", "research"].map((profile) => {
-    const probe = resolveModelRoute("health check", profile === "code" ? "engineer" : profile === "research" ? "analyst" : "assistant");
-    return { profile, configured: probe.configured, dedicatedModel: probe.usesProfileSpecificModel };
-  });
+  const modelProfiles = ["fast", "reasoning", "code", "research"].map(getModelProfileStatus);
   return Response.json({
     ok: true,
     service: "jarvis-core",
-    version: "0.4.0",
+    version: "0.4.1",
     aiReady,
     databaseReady,
     authReady,
