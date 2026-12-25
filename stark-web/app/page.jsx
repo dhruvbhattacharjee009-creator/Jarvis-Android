@@ -66,6 +66,8 @@ export default function Home() {
   const [voiceError, setVoiceError] = useState("");
   const [transcriptPreview, setTranscriptPreview] = useState("");
   const [speaking, setSpeaking] = useState(false);
+  const [voiceConsoleOpen, setVoiceConsoleOpen] = useState(false);
+  const [handsFree, setHandsFree] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -255,7 +257,10 @@ export default function Home() {
       voiceChoices.find((item) => item.lang.toLowerCase().startsWith(voiceLanguage.split("-")[0].toLowerCase()));
     if (voice) utterance.voice = voice;
     utterance.onstart = () => setSpeaking(true);
-    utterance.onend = () => setSpeaking(false);
+    utterance.onend = () => {
+      setSpeaking(false);
+      if (handsFree) window.setTimeout(() => toggleVoiceInput(), 450);
+    };
     utterance.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(utterance);
   }
@@ -302,10 +307,15 @@ export default function Home() {
         setListening(false);
         setTranscriptPreview("");
         const finalText = finalTranscriptRef.current.trim();
-        if (!finalText && !recognitionFailedRef.current) setVoiceError("I didn't catch that. Check microphone permission and try again.");
+        if (finalText && handsFree) {
+          window.setTimeout(() => send(finalText), 120);
+        } else if (!finalText && !recognitionFailedRef.current) {
+          setVoiceError("I didn't catch that. Check microphone permission and try again.");
+        }
       };
       recognition.onerror = (event) => {
         recognitionFailedRef.current = true;
+        setHandsFree(false);
         setListening(false);
         setTranscriptPreview("");
         const messages = {
@@ -410,11 +420,42 @@ export default function Home() {
     controllerRef.current?.abort();
   }
 
+  function startVoiceSession() {
+    setVoiceConsoleOpen(true);
+    setHandsFree(true);
+    setVoiceOutput(true);
+    setVoiceError("");
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    toggleVoiceInput();
+  }
+
+  function endVoiceSession() {
+    setHandsFree(false);
+    setVoiceConsoleOpen(false);
+    recognitionRef.current?.stop();
+    setListening(false);
+    stopSpeaking();
+    if (busy) controllerRef.current?.abort();
+  }
+
   const isWelcome = messages.length === 1 && !activeId;
   const greeting = clock.getHours() < 12 ? "Good morning" : clock.getHours() < 18 ? "Good afternoon" : "Good evening";
 
   return (
     <main className="jarvis-shell">
+      {voiceConsoleOpen && <section className="voice-console" role="dialog" aria-modal="true" aria-label="JARVIS voice console">
+        <div className="voice-console-top"><div><span className="voice-console-kicker">STARK SYSTEMS · AUDIO INTERFACE</span><h2>JARVIS <em>Voice Console</em></h2></div><button className="voice-console-close" onClick={endVoiceSession} aria-label="Close voice console">×</button></div>
+        <div className={"voice-console-reactor" + (listening ? " listening" : busy ? " processing" : speaking ? " speaking" : "")}><div className="voice-reactor-grid" /><div className="voice-reactor-halo" /><ArcCore active={listening || busy || speaking} /><div className="voice-console-bars"><i/><i/><i/><i/><i/><i/><i/></div></div>
+        <div className="voice-console-state" aria-live="polite">{listening ? "LISTENING" : busy ? "PROCESSING" : speaking ? "SPEAKING" : "STANDBY"}</div>
+        <p className="voice-console-description">{listening ? (transcriptPreview || "I'm listening. Speak naturally.") : busy ? "Working through your request. You can interrupt at any time." : speaking ? "JARVIS is responding. Interrupt whenever you need." : voiceError || "Voice session ready. Activate the microphone to begin."}</p>
+        <div className="voice-console-controls">
+          {listening ? <button className="voice-console-secondary" onClick={() => { setHandsFree(false); recognitionRef.current?.stop(); setListening(false); }}>PAUSE LISTENING</button> : <button className="voice-console-primary" onClick={() => { setHandsFree(true); setVoiceOutput(true); toggleVoiceInput(); }}><span>⌁</span> START LISTENING</button>}
+          {(speaking || busy) && <button className="voice-console-secondary" onClick={() => { stopSpeaking(); stopResponse(); setHandsFree(false); }}>INTERRUPT</button>}
+          <button className="voice-console-end" onClick={endVoiceSession}>END SESSION</button>
+        </div>
+        <div className="voice-console-footer"><span><i className={handsFree ? "voice-live-dot" : ""}/>{handsFree ? "HANDS-FREE TURN-TAKING ON" : "MANUAL VOICE CONTROL"}</span><span>{voiceLanguage.toUpperCase()} · {voiceOutput ? "AUDIO ENABLED" : "AUDIO MUTED"}</span></div>
+        <p className="voice-console-note">Microphone access is active only during this user-started session. Browser speech services and device support may vary.</p>
+      </section>}
       {sidebarOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
       <aside className={"command-rail" + (sidebarOpen ? " rail-open" : "")}>
         <div className="brand-lockup">
@@ -457,6 +498,7 @@ export default function Home() {
           <div className="system-bar-right">
             <span className="clock-readout">{formatClock(clock)}</span>
             <button className={"voice-output-toggle" + (voiceOutput ? " enabled" : "")} onClick={() => { const next = !voiceOutput; setVoiceOutput(next); if (!next) stopSpeaking(); }} title="Toggle spoken responses" aria-pressed={voiceOutput}><span>◖</span> VOICE {voiceOutput ? "ON" : "OFF"}</button>
+            <button className={"voice-console-trigger" + (voiceConsoleOpen ? " active" : "")} onClick={startVoiceSession} title="Open JARVIS voice console"><span>◉</span> VOICE CONSOLE</button>
             <button className={"icon-button inspector-trigger" + (inspectorOpen ? " pressed" : "")} onClick={() => setInspectorOpen((value) => !value)} aria-label="Toggle system inspector">☷</button>
           </div>
         </header>
