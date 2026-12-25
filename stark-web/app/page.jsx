@@ -57,6 +57,7 @@ export default function Home() {
   const [activeId, setActiveId] = useState("");
   const [messages, setMessages] = useState([INITIAL_MESSAGE]);
   const [mode, setMode] = useState(DEFAULT_ASSISTANT_MODE);
+  const [persona, setPersona] = useState("jarvis");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
@@ -129,6 +130,8 @@ export default function Home() {
     }).catch(() => { if (!cancelled) setCloudStatus("LOCAL ONLY"); });
     if (window.matchMedia("(max-width: 700px)").matches) setSidebarOpen(false);
     try {
+      const storedPersona = localStorage.getItem("jarvis-persona-v1");
+      if (storedPersona === "jarvis" || storedPersona === "lily") setPersona(storedPersona);
       const stored = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY) || "[]";
       const loaded = normalizeSessions(JSON.parse(stored));
       setSessions(loaded);
@@ -237,7 +240,7 @@ export default function Home() {
     setWakeSequence(true);
     if ("speechSynthesis" in window && "SpeechSynthesisUtterance" in window) {
       window.speechSynthesis.cancel();
-      const greeting = new SpeechSynthesisUtterance("JARVIS systems online. At your service, Operator.");
+      const greeting = new SpeechSynthesisUtterance("{persona === "lily" ? "Lily is here, Sir. What would you like to work through?" : "JARVIS systems online. At your service, Sir."}");
       greeting.lang = "en-IN";
       greeting.rate = 0.94;
       window.speechSynthesis.speak(greeting);
@@ -303,7 +306,7 @@ export default function Home() {
     }
     const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.lang = voiceLanguage;
-    utterance.rate = 0.98;
+    utterance.rate = persona === "lily" ? 1.02 : 0.94;\n    utterance.pitch = persona === "lily" ? 1.12 : 0.88;
     const voice = voiceChoices.find((item) => item.voiceURI === selectedVoiceURI) ||
       voiceChoices.find((item) => item.lang.toLowerCase() === voiceLanguage.toLowerCase()) ||
       voiceChoices.find((item) => item.lang.toLowerCase().startsWith(voiceLanguage.split("-")[0].toLowerCase()));
@@ -417,7 +420,7 @@ export default function Home() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: prompt, history, mode }),
+        body: JSON.stringify({ message: prompt, history, mode, persona }),
         signal: controller.signal
       });
       if (!response.ok) throw new Error("Request failed (" + response.status + ").");
@@ -594,8 +597,8 @@ export default function Home() {
 
   return (
     <main className="jarvis-shell">
-      {voiceConsoleOpen && <section className="voice-console" role="dialog" aria-modal="true" aria-label="JARVIS voice console">
-        <div className="voice-console-top"><div><span className="voice-console-kicker">STARK SYSTEMS · AUDIO INTERFACE</span><h2>JARVIS <em>Voice Console</em></h2></div><button className="voice-console-close" onClick={endVoiceSession} aria-label="Close voice console">×</button></div>
+      {voiceConsoleOpen && <section className="voice-console" role="dialog" aria-modal="true" aria-label={persona === "lily" ? "Lily voice console" : "JARVIS voice console"}>
+        <div className="voice-console-top"><div><span className="voice-console-kicker">STARK SYSTEMS · AUDIO INTERFACE</span><h2>{persona === "lily" ? "LILY" : "JARVIS"} <em>Voice Console</em></h2></div><button className="voice-console-close" onClick={endVoiceSession} aria-label="Close voice console">×</button></div>
         <div className={"voice-console-reactor" + (listening ? " listening" : busy ? " processing" : speaking ? " speaking" : "")}><div className="voice-reactor-grid" /><div className="voice-reactor-halo" /><ArcCore active={listening || busy || speaking} /><div className="voice-console-bars"><i/><i/><i/><i/><i/><i/><i/></div></div>
         <div className="voice-console-state" aria-live="polite">{listening ? "LISTENING" : busy ? "PROCESSING" : speaking ? "SPEAKING" : "STANDBY"}</div>
         <p className="voice-console-description">{listening ? (transcriptPreview || "I'm listening. Speak naturally.") : busy ? "Working through your request. You can interrupt at any time." : speaking ? "JARVIS is responding. Interrupt whenever you need." : voiceError || "Voice session ready. Activate the microphone to begin."}</p>
@@ -644,7 +647,7 @@ export default function Home() {
         <header className="system-bar">
           <div className="system-bar-left">
             <button className="icon-button menu-trigger" onClick={() => setSidebarOpen(true)} aria-label="Open navigation">☰</button>
-            <span className="system-path">STARK SYSTEMS <b>/</b> JARVIS CORE</span>
+            <span className="system-path">STARK SYSTEMS <b>/</b> {persona === "lily" ? "LILY ADVISOR" : "JARVIS CORE"}</span>
             <span className="system-divider" />
             <span className="system-state"><i className={coreStatus === "online" ? "online" : coreStatus === "offline" ? "offline" : "checking"} />{coreStatus === "online" ? "CORE ONLINE" : coreStatus === "offline" ? "CORE OFFLINE" : "INITIALISING"}</span>
           </div>
@@ -664,7 +667,7 @@ export default function Home() {
                 <h1>{isWelcome ? "At your service." : activeSession?.title || "Active session"}</h1>
                 <p>{isWelcome ? "A considered response. A clear next move. Let's get to work." : "JARVIS is following this conversation and its selected operating profile."}</p>
               </div>
-              <div className="mode-control"><label htmlFor="jarvis-mode">OPERATING MODE</label><select id="jarvis-mode" value={mode} onChange={(event) => changeMode(event.target.value)}>{Object.entries(ASSISTANT_MODES).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select></div>
+              <div className="mode-control"><label htmlFor="jarvis-persona">YOUR ASSISTANT</label><select id="jarvis-persona" value={persona} onChange={(event) => { stopSpeaking(); setPersona(event.target.value); }}>{<><option value="jarvis">JARVIS · Chief Assistant</option><option value="lily">LILY · Personal Advisor</option></>}</select><label htmlFor="jarvis-mode">OPERATING MODE</label><select id="jarvis-mode" value={mode} onChange={(event) => changeMode(event.target.value)}>{Object.entries(ASSISTANT_MODES).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select></div>
             </div>
 
             {isWelcome ? (
@@ -679,7 +682,7 @@ export default function Home() {
                 {messages.map((message, index) => (
                   <article className={"transcript-row " + message.role} key={index}>
                     {message.role === "assistant" ? <div className="transcript-mark"><ArcCore compact /></div> : <div className="user-mark">O</div>}
-                    <div className="transcript-body"><div className="transcript-label">{message.role === "assistant" ? "J.A.R.V.I.S. · CORE" : "OPERATOR"}</div>
+                    <div className="transcript-body"><div className="transcript-label">{message.role === "assistant" ? (persona === "lily" ? "LILY · PERSONAL ADVISOR" : "J.A.R.V.I.S. · CORE") : "SIR"}</div>
                       <div className="transcript-text">{message.role === "assistant" ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown> : message.content}</div>
                     </div>
                   </article>
