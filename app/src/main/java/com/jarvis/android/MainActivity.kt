@@ -102,6 +102,11 @@ class MainActivity : ComponentActivity() {
                 onListen = { callback ->
                     startListening(callback)
                 },
+                onStopListening = {
+                    speechRecognizer?.cancel()
+                    speechRecognizer?.destroy()
+                    speechRecognizer = null
+                },
                 onSelectVoice = { name ->
                     val success = voiceEngine?.selectVoice(name) ?: false
                     if (success) selectedVoice = name
@@ -175,6 +180,7 @@ fun JarvisApp(
     voiceReady: Boolean,
     selectedVoice: String,
     onListen: ((String) -> Unit) -> Unit,
+    onStopListening: () -> Unit,
     onSelectVoice: (String) -> Boolean,
     onPreviewVoice: (String) -> Unit,
     onSpeak: (String) -> Unit
@@ -256,7 +262,10 @@ fun JarvisApp(
                     "HOME" -> HomeScreen(
                         listening = listening,
                         onActivate = {
-                            if (!listening) {
+                            if (listening) {
+                                onStopListening()
+                                listening = false
+                            } else {
                                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
@@ -321,7 +330,7 @@ fun HomeScreen(
             )
             Spacer(Modifier.height(24.dp))
             Text(
-                "Hello again",
+                "Hello, Operator",
                 color = Color(0xFF778392),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -776,7 +785,7 @@ fun AboutScreen() {
             .padding(22.dp)
     ) {
         Text(
-            "ABOUT MINIMAL",
+            "ABOUT JARVIS",
             color = Cyan,
             fontSize = 27.sp,
             fontWeight = FontWeight.Bold
@@ -793,7 +802,7 @@ fun AboutScreen() {
         CreditCard("PROJECT CREATOR", "Dhruv Bhattacharjee")
         CreditCard(
             "ABOUT THE PROJECT",
-            "MINIMAL is an independent personal AI assistant project focused on a simple interface, useful voice interaction and local AI."
+            "JARVIS is an independent personal AI assistant project focused on a simple interface, useful voice interaction and local AI."
         )
         CreditCard(
             "AI DEVELOPMENT ASSISTANCE",
