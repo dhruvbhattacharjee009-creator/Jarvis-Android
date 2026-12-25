@@ -10,6 +10,7 @@ export default function ActionsPage() {
   const [approvals, setApprovals] = useState([]);
   const [content, setContent] = useState("");
   const [category, setCategory] = useState("fact");
+  const [personaScope, setPersonaScope] = useState("shared");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -35,7 +36,7 @@ export default function ActionsPage() {
     try {
       const response = await fetch("/api/actions", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ capability: "memory.save", category, content: content.trim() })
+        body: JSON.stringify({ capability: "memory.save", category, personaScope, content: content.trim() })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to request approval.");
@@ -76,7 +77,8 @@ export default function ActionsPage() {
         <p>This first capability saves a memory only after your explicit approval. It does not execute arbitrary code or access external accounts.</p>
         <form onSubmit={requestSave}>
           <div className="actions-form-row">
-            <select value={category} onChange={e => setCategory(e.target.value)} aria-label="Memory category">{CATEGORIES.map(x => <option key={x} value={x}>{x.toUpperCase()}</option>)}</select>
+            <select value={personaScope} onChange={e => setPersonaScope(e.target.value)} aria-label="Assistant memory scope"><option value="shared">SHARED · BOTH</option><option value="jarvis">JARVIS ONLY</option><option value="lily">LILY ONLY</option></select>
+            <select value={category> onChange={e => setCategory(e.target.value)} aria-label="Memory category">{CATEGORIES.map(x => <option key={x} value={x}>{x.toUpperCase()}</option>)}</select>
             <span>{content.length}/2000</span>
           </div>
           <textarea value={content} maxLength={2000} onChange={e => setContent(e.target.value)} placeholder="Describe the memory JARVIS should save…" />
