@@ -306,8 +306,11 @@ export default function Home() {
     }
     const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.lang = voiceLanguage;
-    utterance.rate = persona === "lily" ? 1.02 : 0.94;\n    utterance.pitch = persona === "lily" ? 1.12 : 0.88;
+    utterance.rate = persona === "lily" ? 1.02 : 0.94;
+    utterance.pitch = persona === "lily" ? 1.12 : 0.88;
+    const preferredGender = persona === "lily" ? /female|woman|zira|samantha|susan|karen|moira|tessa|ava|jenny|aria|libby|sonia/i : /male|man|david|mark|guy|daniel|george|james|ryan|andrew/i;
     const voice = voiceChoices.find((item) => item.voiceURI === selectedVoiceURI) ||
+      voiceChoices.find((item) => preferredGender.test(item.name) && item.lang.toLowerCase().startsWith(voiceLanguage.split("-")[0].toLowerCase())) ||
       voiceChoices.find((item) => item.lang.toLowerCase() === voiceLanguage.toLowerCase()) ||
       voiceChoices.find((item) => item.lang.toLowerCase().startsWith(voiceLanguage.split("-")[0].toLowerCase()));
     if (voice) utterance.voice = voice;
