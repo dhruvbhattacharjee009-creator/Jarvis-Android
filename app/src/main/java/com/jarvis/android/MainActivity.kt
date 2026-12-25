@@ -24,6 +24,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,6 +73,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.BLACK
+        window.navigationBarColor = android.graphics.Color.BLACK
 
         aiController = AiController(this)
 
@@ -199,33 +212,28 @@ fun JarvisApp(
         Scaffold(
             containerColor = Background,
             bottomBar = {
-                NavigationBar(
-                    containerColor = Color(0xFF0C1420),
-                    tonalElevation = 0.dp
-                ) {
-                    val pages = listOf(
-                        "HOME", "CHAT", "FILES", "VOICE", "ABOUT"
-                    )
-                    val symbols = listOf("⌂", "◉", "▤", "♫", "ⓘ")
-
-                    pages.forEachIndexed { index, name ->
-                        NavigationBarItem(
-                            selected = page == name,
-                            onClick = { page = name },
-                            icon = {
-                                Text(symbols[index], fontSize = 20.sp)
-                            },
-                            label = {
-                                Text(name, fontSize = 9.sp)
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Cyan,
-                                selectedTextColor = Cyan,
-                                indicatorColor = Color(0xFF173448),
-                                unselectedIconColor = Muted,
-                                unselectedTextColor = Muted
+                if (page != "HOME") {
+                    NavigationBar(
+                        containerColor = Color(0xFF080D15),
+                        tonalElevation = 0.dp
+                    ) {
+                        val pages = listOf("HOME", "CHAT", "FILES", "VOICE", "ABOUT")
+                        val symbols = listOf("⌂", "◉", "▤", "♫", "ⓘ")
+                        pages.forEachIndexed { index, name ->
+                            NavigationBarItem(
+                                selected = page == name,
+                                onClick = { page = name },
+                                icon = { Text(symbols[index], fontSize = 20.sp) },
+                                label = { Text(name, fontSize = 9.sp) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Color(0xFF8DCBFF),
+                                    selectedTextColor = Color(0xFF8DCBFF),
+                                    indicatorColor = Color(0xFF122A43),
+                                    unselectedIconColor = Color(0xFF647687),
+                                    unselectedTextColor = Color(0xFF647687)
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -249,14 +257,13 @@ fun JarvisApp(
                         listening = listening,
                         onActivate = {
                             if (!listening) {
-                                permissionLauncher.launch(
-                                    Manifest.permission.RECORD_AUDIO
-                                )
+                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
-                        onChat = { page = "CHAT" },
-                        onVoice = { page = "VOICE" },
-                        onFiles = { page = "FILES" }
+                        onSubmitPrompt = { prompt ->
+                            pendingVoiceText = prompt
+                            page = "CHAT"
+                        }
                     )
 
                     "CHAT" -> AiChatScreen(
@@ -284,64 +291,287 @@ fun JarvisApp(
 }
 
 @Composable
-fun HomeScreen(listening: Boolean, onActivate: () -> Unit, onChat: () -> Unit, onVoice: () -> Unit, onFiles: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Color(0xFF030609)).padding(horizontal = 26.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text("JARVIS", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
-                Text("PERSONAL INTELLIGENCE", color = Muted, fontSize = 8.sp, letterSpacing = 1.8.sp)
-            }
-            Row(Modifier.clip(CircleShape).background(Color(0xFF101820)).border(1.dp, Color(0xFF263D52), CircleShape).clickable { onVoice() }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).background(if (listening) Color(0xFF55D9FF) else Color(0xFF6D8999), CircleShape))
-                Spacer(Modifier.width(7.dp))
-                Text(if (listening) "ACTIVE" else "STANDBY", color = Color(0xFFB7D5E4), fontSize = 8.sp, letterSpacing = 1.sp)
-            }
+fun HomeScreen(
+    listening: Boolean,
+    onActivate: () -> Unit,
+    onSubmitPrompt: (String) -> Unit
+) {
+    var prompt by remember { mutableStateOf("") }
+    val submit = {
+        val message = prompt.trim()
+        if (message.isNotEmpty()) {
+            onSubmitPrompt(message)
+            prompt = ""
         }
-        Spacer(Modifier.weight(1f))
-        AssistantCore(listening = listening)
-        Spacer(Modifier.height(22.dp))
-        Text(if (listening) "I'm listening." else "How can I help?", color = White, fontSize = 24.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(9.dp))
-        Text(if (listening) "Speak naturally. I'll take it from here." else "Ask anything. I'll take care of the details.", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(25.dp))
-        Box(Modifier.size(76.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF5ABEFF), Color(0xFF1767C9), Color(0xFF0A2144)))).border(1.dp, Color(0xFF8CCFFF).copy(alpha = .8f), CircleShape).clickable { onActivate() }, contentAlignment = Alignment.Center) {
-            Text(if (listening) "Ⅱ" else "●", color = Color.White, fontSize = if (listening) 26.sp else 20.sp)
+    }
+
+    Box(Modifier.fillMaxSize().background(Color(0xFF020307))) {
+        JarvisBackdrop()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 25.dp)
+                .padding(top = 18.dp, bottom = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.weight(0.85f))
+            JarvisEnergyOrb(
+                listening = listening,
+                modifier = Modifier.size(174.dp)
+            )
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "Hello again",
+                color = Color(0xFF778392),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.2.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "How can I help\nyou today?",
+                color = Color(0xFFF5F8FC),
+                fontSize = 28.sp,
+                lineHeight = 33.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                letterSpacing = (-0.7).sp
+            )
+            Spacer(Modifier.weight(1.15f))
+            JarvisPromptBar(
+                value = prompt,
+                onValueChange = { prompt = it },
+                listening = listening,
+                onAction = {
+                    if (prompt.isNotBlank()) submit() else onActivate()
+                },
+                onSubmit = submit
+            )
         }
-        Spacer(Modifier.height(11.dp))
-        Text(if (listening) "TAP TO STOP" else "TAP TO SPEAK", color = Color(0xFF9FC9E8), fontSize = 9.sp, letterSpacing = 2.sp)
-        Spacer(Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            VoiceShortcut("CHAT", "◌", onChat)
-            VoiceShortcut("VOICE", "⌁", onVoice)
-            VoiceShortcut("FILES", "▤", onFiles)
-        }
-        Spacer(Modifier.height(13.dp))
-        Text("JARVIS  •  DEVICE COMPANION", color = Color(0xFF526878), fontSize = 8.sp, letterSpacing = 1.5.sp)
     }
 }
+
 @Composable
-private fun VoiceShortcut(label: String, glyph: String, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable { onClick() }.padding(horizontal = 18.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(glyph, color = Color(0xFF8BCBFA), fontSize = 21.sp)
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = Color(0xFF91A9B9), fontSize = 8.sp, letterSpacing = 1.2.sp)
+private fun JarvisBackdrop() {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0f to Color(0xFF020307),
+                    0.68f to Color(0xFF020307),
+                    0.84f to Color(0xFF06152B),
+                    1f to Color(0xFF123F78)
+                ),
+                startY = 0f,
+                endY = size.height
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0x995DB5FF),
+                    Color(0x55347FD6),
+                    Color(0x000B1C38)
+                ),
+                center = Offset(size.width * 0.5f, size.height * 1.02f),
+                radius = size.width * 0.78f
+            )
+        )
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, Color(0x55040B17), Color.Transparent),
+                startY = size.height * 0.66f,
+                endY = size.height
+            )
+        )
     }
 }
+
 @Composable
-fun AssistantCore(listening: Boolean) {
-    val transition = rememberInfiniteTransition(label = "jarvis-orb")
-    val rotation by transition.animateFloat(0f, 360f, infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart), label = "orb-rotation")
-    val pulse by transition.animateFloat(0.94f, if (listening) 1.12f else 1.04f, infiniteRepeatable(tween(if (listening) 850 else 2200), RepeatMode.Reverse), label = "orb-pulse")
-    Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(236.dp).background(Brush.radialGradient(listOf(Color(0x332C8FFF), Color(0x111A70C8), Color.Transparent)), CircleShape))
-        Box(Modifier.size(190.dp).graphicsLayer { rotationZ = rotation }.border(1.dp, Color(0x664D9EFF), CircleShape))
-        Box(Modifier.size(156.dp).graphicsLayer { rotationZ = -rotation * .72f }.border(1.dp, Color(0x8875BFFF), CircleShape))
-        Box(Modifier.size(116.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.background(Brush.radialGradient(listOf(Color(0xFF8BD4FF), Color(0xFF287DDE), Color(0xFF071A3D))), CircleShape).border(1.dp, Color(0xFFB7E4FF), CircleShape))
-        Box(Modifier.size(74.dp).graphicsLayer { rotationZ = rotation * .55f }.border(1.dp, Color(0xCCB4E6FF), CircleShape))
-        Box(Modifier.offset(x = 78.dp, y = (-61).dp).size(5.dp).background(Color(0xFF9BD7FF), CircleShape))
-        Box(Modifier.offset(x = (-83).dp, y = 47.dp).size(4.dp).background(Color(0xFF4D9EFF), CircleShape))
+private fun JarvisEnergyOrb(
+    listening: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "jarvis-energy")
+    val rotation by transition.animateFloat(
+        initialValue = -10f,
+        targetValue = 350f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 18000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "orb-rotation"
+    )
+    val breathing by transition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = if (listening) 1.09f else 1.025f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (listening) 850 else 2600, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb-breathing"
+    )
+
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val c = center
+        val r = size.minDimension * 0.31f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x773B9BFF), Color(0x332B76E5), Color.Transparent),
+                center = c,
+                radius = size.minDimension * 0.49f
+            ),
+            radius = size.minDimension * 0.49f
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x222B8FFF), Color.Transparent),
+                center = c,
+                radius = size.minDimension * 0.34f
+            ),
+            radius = size.minDimension * 0.34f
+        )
+
+        val ribbon = Path().apply {
+            moveTo(c.x - r * 0.92f, c.y + r * 0.22f)
+            cubicTo(c.x - r * 1.15f, c.y - r * 0.50f, c.x - r * 0.25f, c.y - r * 1.08f, c.x + r * 0.40f, c.y - r * 0.70f)
+            cubicTo(c.x + r * 1.02f, c.y - r * 0.33f, c.x + r * 1.04f, c.y + r * 0.55f, c.x + r * 0.34f, c.y + r * 0.82f)
+            cubicTo(c.x - r * 0.30f, c.y + r * 1.05f, c.x - r * 0.99f, c.y + r * 0.52f, c.x - r * 0.64f, c.y - r * 0.02f)
+            cubicTo(c.x - r * 0.40f, c.y - r * 0.40f, c.x + r * 0.20f, c.y - r * 0.45f, c.x + r * 0.55f, c.y - r * 0.12f)
+        }
+        val innerRibbon = Path().apply {
+            moveTo(c.x - r * 0.54f, c.y + r * 0.12f)
+            cubicTo(c.x - r * 0.24f, c.y - r * 0.30f, c.x + r * 0.30f, c.y - r * 0.31f, c.x + r * 0.56f, c.y + r * 0.08f)
+            cubicTo(c.x + r * 0.22f, c.y - r * 0.08f, c.x - r * 0.05f, c.y + r * 0.16f, c.x - r * 0.12f, c.y + r * 0.43f)
+        }
+
+        rotate(rotation, pivot = c) {
+            val scale = breathing
+            val width = 5.2f * scale
+            drawPath(
+                ribbon,
+                color = Color(0x553B9DFF),
+                style = Stroke(width = width * 3.2f, cap = StrokeCap.Round)
+            )
+            drawPath(
+                ribbon,
+                brush = Brush.sweepGradient(
+                    colors = listOf(
+                        Color(0xFF123DAB),
+                        Color(0xFF45B9FF),
+                        Color(0xFFE0F5FF),
+                        Color(0xFF399CFF),
+                        Color(0xFF123DAB)
+                    ),
+                    center = c
+                ),
+                style = Stroke(width = width, cap = StrokeCap.Round)
+            )
+            drawPath(
+                ribbon,
+                color = Color(0xCCB9E9FF),
+                style = Stroke(width = 1.15f * scale, cap = StrokeCap.Round)
+            )
+            drawPath(
+                innerRibbon,
+                color = Color(0x883C9EFF),
+                style = Stroke(width = 3.6f * scale, cap = StrokeCap.Round)
+            )
+            drawPath(
+                innerRibbon,
+                color = Color(0xCCE4F8FF),
+                style = Stroke(width = 1.0f * scale, cap = StrokeCap.Round)
+            )
+        }
+        drawCircle(Color(0xFFB7E7FF), radius = 1.5.dp.toPx(), center = Offset(c.x + r * 0.98f, c.y - r * 0.55f))
     }
 }
+
+@Composable
+private fun JarvisPromptBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    listening: Boolean,
+    onAction: () -> Unit,
+    onSubmit: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .background(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xAA345A86), Color(0xBB12243A), Color(0xCC0C1B31))
+                ),
+                shape = CircleShape
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0x777BCBFF), Color(0x443D7FC5), Color(0x885A9BD7))
+                ),
+                shape = CircleShape
+            )
+            .padding(start = 22.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            textStyle = TextStyle(
+                color = Color(0xFFF1F6FC),
+                fontSize = 13.sp
+            ),
+            cursorBrush = SolidColor(Color(0xFFB8E2FF)),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+            decorationBox = { innerTextField ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isBlank()) {
+                        Text("Ask anything...", color = Color(0xFFB0C0D1), fontSize = 13.sp)
+                    }
+                    innerTextField()
+                }
+            }
+        )
+        Spacer(Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .background(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF76C8FF), Color(0xFF2E8FF3), Color(0xFF1463C6))
+                    ),
+                    shape = CircleShape
+                )
+                .border(1.dp, Color(0x99C5EAFF), CircleShape)
+                .clickable { onAction() },
+            contentAlignment = Alignment.Center
+        ) {
+            if (listening) {
+                Text("Ⅱ", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val heights = listOf(7.dp, 13.dp, 18.dp, 11.dp, 15.dp, 7.dp)
+                    heights.forEach { barHeight ->
+                        Box(
+                            Modifier
+                                .width(2.dp)
+                                .height(barHeight)
+                                .background(Color.White.copy(alpha = 0.94f), CircleShape)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun QuickAction(
     modifier: Modifier = Modifier,
