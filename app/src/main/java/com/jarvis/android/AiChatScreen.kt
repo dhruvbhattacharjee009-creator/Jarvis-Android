@@ -16,9 +16,17 @@ import java.util.Locale
 @Composable
 fun AiChatScreen(
     controller: AiController,
+    pendingVoiceText: String,
+    onVoiceTextConsumed: () -> Unit,
     onSpeak: (String) -> Unit
 ) {
     var input by remember { mutableStateOf("") }
+    LaunchedEffect(pendingVoiceText) {
+        if (pendingVoiceText.isNotBlank()) {
+            input = pendingVoiceText
+            onVoiceTextConsumed()
+        }
+    }
 
     var status by remember {
         mutableStateOf(
