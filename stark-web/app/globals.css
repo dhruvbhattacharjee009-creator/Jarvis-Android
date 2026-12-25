@@ -375,3 +375,13 @@ kbd{font:10px var(--mono);color:#6f8492;background:rgba(255,255,255,.035);border
   .voice-console-description{margin:7px auto 12px}
   .voice-console-footer{bottom:28px}
 }
+
+
+/* Phase 2.3 — explicit, foreground double-clap activation */
+.clap-wake-trigger{height:29px;padding:0 9px;border:1px solid rgba(143,177,196,.24);border-radius:4px;background:rgba(255,255,255,.025);color:#91aebb;font:8px var(--mono);letter-spacing:.65px;cursor:pointer;white-space:nowrap;transition:all .2s}
+.clap-wake-trigger span{font-size:13px;margin-right:4px}
+.clap-wake-trigger:hover{border-color:rgba(143,219,243,.55);color:#d9f3fa}
+.clap-wake-trigger.armed{border-color:rgba(117,215,189,.65);background:rgba(65,154,132,.13);color:#9be3cb;box-shadow:0 0 16px rgba(91,193,160,.08)}
+.clap-wake-trigger.armed span{display:inline-block;animation:clap-ready 1.8s ease-in-out infinite}
+@keyframes clap-ready{50%{text-shadow:0 0 9px rgba(117,215,189,.8);transform:scale(1.15)}}
+@media(max-width:700px){.clap-wake-trigger{height:27px;padding:0 6px;font-size:7px;letter-spacing:.25px}.clap-wake-trigger span{margin-right:2px}}
