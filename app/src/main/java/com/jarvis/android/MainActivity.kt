@@ -667,7 +667,7 @@ fun VoiceSettingsScreen(
 
             voices.isEmpty() -> {
                 Text(
-                    "No voices were found. Install a voice in your Android Text-to-Speech settings and reopen MINIMAL.",
+                    "No voices were found. Install a voice in your Android Text-to-Speech settings and reopen JARVIS.",
                     color = White
                 )
             }
