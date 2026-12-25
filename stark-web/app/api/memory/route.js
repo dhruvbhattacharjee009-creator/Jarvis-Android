@@ -5,6 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const CATEGORIES = new Set(["preference", "project", "workflow", "goal", "fact"]);
+const SCOPES = new Set(["jarvis", "lily", "shared"]);
 
 async function currentUser() {
   const { data } = await auth.getSession();
@@ -21,7 +22,7 @@ export async function GET() {
       [user.id]
     );
     const memories = await db.query(
-      `SELECT id, category, content, created_at AS "createdAt", updated_at AS "updatedAt", expires_at AS "expiresAt"
+      `SELECT id, category, content, persona_scope AS "personaScope", created_at AS "createdAt", updated_at AS "updatedAt", expires_at AS "expiresAt"
        FROM jarvis.memories
        WHERE user_id = $1 AND user_approved = TRUE AND deleted_at IS NULL
          AND (expires_at IS NULL OR expires_at > NOW())
@@ -67,6 +68,7 @@ export async function POST(request) {
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
     const body = await request.json();
     const category = CATEGORIES.has(body.category) ? body.category : "fact";
+    const personaScope = SCOPES.has(body.personaScope) ? body.personaScope : "shared";
     const content = typeof body.content === "string" ? body.content.trim() : "";
     if (!content || content.length > 2000) {
       return Response.json({ error: "Memory must contain 1–2000 characters." }, { status: 400 });
@@ -81,10 +83,10 @@ export async function POST(request) {
     }
 
     const result = await db.query(
-      `INSERT INTO jarvis.memories (user_id, category, content, user_approved)
-       VALUES ($1, $2, $3, TRUE)
-       RETURNING id, category, content, created_at AS "createdAt", updated_at AS "updatedAt", expires_at AS "expiresAt"`,
-      [user.id, category, content]
+      `INSERT INTO jarvis.memories (user_id, category, content, persona_scope, user_approved)
+       VALUES ($1, $2, $3, $4, TRUE)
+       RETURNING id, category, content, persona_scope AS "personaScope", created_at AS "createdAt", updated_at AS "updatedAt", expires_at AS "expiresAt"`,
+      [user.id, category, content, personaScope]
     );
     return Response.json({ memory: result.rows[0] }, { status: 201 });
   } catch {
