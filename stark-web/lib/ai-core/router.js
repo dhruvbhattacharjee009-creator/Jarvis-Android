@@ -27,32 +27,32 @@ export function classifyRequest(message, modeKey = "assistant") {
   return { profile: complex ? "reasoning" : "fast", reason: complex ? "multi-step or complex request" : "everyday request" };
 }
 
-export function getModelProfileStatus(profile) {
+function resolveProviderConfig(profile) {
   const envNames = PROFILE_ENV[profile];
-  if (!envNames) return { profile, configured: false, dedicatedModel: false };
-  const model = process.env[envNames.model] || process.env.AI_MODEL || "";
-  const apiKey = process.env[envNames.key] || process.env.AI_API_KEY || "";
-  return {
-    profile,
-    configured: Boolean(model && apiKey),
-    dedicatedModel: Boolean(process.env[envNames.model])
-  };
+  if (!envNames) return { configured: false, provider: "none", model: "", apiKey: "", baseUrl: "" };
+  const profileModel = process.env[envNames.model] || "";
+  const sharedModel = process.env.AI_MODEL || "";
+  const cfAccount = process.env.CLOUDFLARE_ACCOUNT_ID || "";
+  const cfToken = process.env.CLOUDFLARE_API_TOKEN || "";
+  const cfModel = process.env.CLOUDFLARE_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
+  const legacyKey = process.env[envNames.key] || process.env.AI_API_KEY || "";
+  if ((profileModel || sharedModel) && legacyKey) {
+    return { configured: true, provider: "openai-compatible", model: profileModel || sharedModel, apiKey: legacyKey, baseUrl: (process.env[envNames.base] || process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\\/$/, "") };
+  }
+  if (cfAccount && cfToken) {
+    return { configured: true, provider: "cloudflare-workers-ai", model: profileModel || sharedModel || cfModel, apiKey: cfToken, baseUrl: "https://api.cloudflare.com/client/v4/accounts/" + cfAccount + "/ai/v1" };
+  }
+  return { configured: false, provider: "none", model: "", apiKey: "", baseUrl: "" };
+}
+
+export function getModelProfileStatus(profile) {
+  const config = resolveProviderConfig(profile);
+  return { profile, configured: config.configured, provider: config.provider, modelConfigured: Boolean(config.model), dedicatedModel: Boolean(process.env[PROFILE_ENV[profile]?.model]) };
 }
 
 export function resolveModelRoute(message, modeKey) {
   const classification = classifyRequest(message, modeKey);
-  const envNames = PROFILE_ENV[classification.profile];
-  const model = process.env[envNames.model] || process.env.AI_MODEL || "";
-  const apiKey = process.env[envNames.key] || process.env.AI_API_KEY || "";
-  const baseUrl = (process.env[envNames.base] || process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
-  return {
-    ...classification,
-    model,
-    apiKey,
-    baseUrl,
-    configured: Boolean(model && apiKey),
-    usesProfileSpecificModel: Boolean(process.env[envNames.model])
-  };
+  return { ...classification, ...resolveProviderConfig(classification.profile) };
 }
 
 export function buildCoreInstructions(profile, mode) {
