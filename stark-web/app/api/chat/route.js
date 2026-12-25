@@ -59,8 +59,7 @@ export async function POST(request) {
     const route = resolveModelRoute(message, modeKey);
     if (!route.configured) {
       const missing = !route.apiKey ? "AI_API_KEY (or a profile-specific key)" : "AI_MODEL (or a profile-specific model)";
-      const fallback = "JARVIS Core is online, but the selected model channel is not configured. The server is missing " + missing + ". Add the required provider settings in Vercel Environment Variables, then redeploy. No model reasoning has been performed for this response.";
-      return streamResponse(textStream(fallback));
+      return Response.json({ code: "LOCAL_INFERENCE_AVAILABLE", error: "No hosted model is configured. The browser can run the local model instead." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
 
     let memoryContext = "";
