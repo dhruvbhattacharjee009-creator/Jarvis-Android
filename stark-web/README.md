@@ -1,16 +1,98 @@
 # J.A.R.V.I.S. — Stark Systems
 
-A Stark-inspired personal intelligence workspace. The existing Android prototype remains separate; the web system lives in `stark-web/`.
+A Stark-inspired personal intelligence workspace. The existing Android prototype remains untouched; this web system lives in `stark-web/`.
 
 ## Product architecture
 
-JARVIS is organised into five cooperating layers:
+JARVIS is organised into four cooperating layers:
 
-1. **Experience layer** — command environment, voice console and responsive workspaces.
-2. **Interaction runtime** — session state, local history, streaming, cancellation and browser voice.
-3. **Intelligence core** — request classification, adaptive model-profile routing and profile-aware instructions.
-4. **Capability layer** — future memory, knowledge retrieval, specialist agents and permission-brokered tools.
-5. **Infrastructure** — Neon identity/data and Vercel-hosted server routes.
+1. **Command environment** — session rail, animated JARVIS core, operating profiles and system inspector.
+2. **Interaction runtime** — conversation state, browser-local session history, SSE streaming, cancellation and optional browser voice.
+3. **API gateway** — server-owned assistant identity, allowlisted modes, bounded input/history, provider adapter and health reporting.
+4. **Model provider** — an OpenAI-compatible streaming chat-completions endpoint configured only on the server.
+
+Read [docs/architecture.md](docs/architecture.md) for the system boundaries, security invariants, current limitations and next stages.
+
+## Operating profiles
+
+- **Assistant** — general personal assistant.
+- **Analyst** — evidence, assumptions, trade-offs and decisions.
+- **Engineering** — software/system architecture and implementation.
+- **Study** — stepwise tutoring.
+- **Briefing** — concise summaries and next actions.
+
+Profiles shape model instructions; they do not grant external tools or live web access.
+
+## Configure an AI provider
+
+In Vercel → Project → Settings → Environment Variables, add:
+
+- `AI_API_KEY` — provider secret.
+- `AI_MODEL` — model identifier supported by the provider.
+- `AI_BASE_URL` — optional; defaults to `https://api.openai.com/v1`.
+
+Redeploy after changing environment variables. The key must never be placed in client code or committed to GitHub.
+
+The provider must support the OpenAI-compatible `POST /chat/completions` streaming format.
+
+## Phase 2 — Voice intelligence
+
+- Voice input uses the browser SpeechRecognition API where available, with English (India), English (US) and Hindi (India) language choices.
+- Interim transcription is shown separately; final speech is inserted into the composer so the operator can review and edit before sending.
+- Permission denial, unavailable speech service, missing microphone, no-speech and network errors are surfaced in the interface.
+- Spoken replies use the browser SpeechSynthesis API, with automatic or manually selected installed voices and a stop-audio control.
+- Voice services are browser/device-dependent. Speech recognition may require a network connection and a supported browser. No audio is recorded or uploaded by JARVIS itself; the browser speech service may process audio according to its own provider policy.
+- There is no always-on microphone or background wake-word listener. The visible WAKE JARVIS sequence is an explicit user action; true wake-word detection needs a dedicated native/foreground runtime and explicit microphone permission.
+
+### Voice Console — turn-taking layer
+
+- A full-screen, responsive Voice Console can be launched explicitly from the workspace.
+- Visual states distinguish standby, listening, processing and speaking.
+- Hands-free turn-taking sends a completed voice transcript, speaks the assistant response, then reopens listening when browser speech synthesis completes.
+- The operator can pause listening, interrupt an answer, stop audio, or end the session.
+- When speech synthesis is unavailable, the voice flow returns to listening after the text response; when speech recognition is unavailable, the browser reports the limitation and text chat remains available.
+- The microphone is not opened in the background. The operator starts and ends each voice session.
+
+### Clap activation — Phase 2.3
+
+- An explicit **CLAP WAKE** control requests microphone permission and arms a foreground acoustic detector.
+- Two distinct claps within a short recognition window activate the JARVIS Voice Console; a single loud sound does not activate it.
+- The detector calibrates ambient input briefly, applies a noise-adaptive amplitude threshold and a cooldown to reduce accidental triggers.
+- The clap listener releases its microphone stream before handing over to browser speech recognition. Ending or disabling clap wake stops the animation loop and releases all audio tracks.
+- This is acoustic double-clap detection, not a trained sound classifier. It can be affected by room noise, microphone hardware and browser audio processing. Keep the page open and visible; background and locked-screen activation are not supported.
+
+## Current capability status
+
+- Working: conversations, browser-local session storage, session search, operating profile selection, streamed output, stop generation, optional speech output with voice selection, browser speech input with language selection and error handling (where supported), dedicated voice console with hands-free turn-taking and interruption controls (where supported), foreground double-clap activation (where supported), system health check.
+- Requires provider configuration: full model reasoning.
+- Not implemented yet: account login, cross-device sync, durable long-term memory, live web search, file ingestion, external tool connections, device control and background wake-word listening.
+
+The system inspector reflects these real boundaries. It does not display unimplemented capabilities as connected.
+
+
+## Phase 3 — authenticated cloud workspace
+
+The web workspace now uses Neon Managed Better Auth for operator accounts and Neon Postgres for durable conversations.
+
+- `@neon/auth` provides the browser client and Next.js server integration.
+- `proxy.js` protects the workspace and routes signed-out visitors to `/sign-in`.
+- `/api/sessions` reads and writes only the authenticated user's sessions and messages. The user ID is taken from the verified server session; browser-supplied user IDs are ignored.
+- Session history is restored from Neon after sign-in and remains cached locally for resilience.
+- The existing `jarvis` schema is used; no destructive migration is required.
+- `DATABASE_URL`, `NEON_AUTH_BASE_URL`, and `NEON_AUTH_COOKIE_SECRET` are server-side Vercel environment variables. Never expose them in client code or commit them.
+- The preview branch uses its own Neon Auth origin allowlist. Production must be configured and verified separately before production promotion.
+
+### Phase 3 verification checklist
+
+- [ ] Create an operator account.
+- [ ] Sign out and sign in again.
+- [ ] Reload and confirm the session restores.
+- [ ] Send a conversation and confirm it appears after signing in on another browser/device.
+- [ ] Confirm a signed-out request to `/api/sessions` returns 401.
+- [ ] Confirm one operator cannot read or overwrite another operator's sessions.
+
+The app does not yet implement approved long-term memory or native Android integration. Those remain separate phases.
+
 
 ## Phase 5 — Intelligence Core foundation
 
@@ -25,7 +107,7 @@ Routing is deterministic and server-side. It is a lightweight first-stage classi
 
 ### Environment variables
 
-Required shared fallback:
+Shared fallback:
 - `AI_API_KEY`
 - `AI_MODEL`
 - `AI_BASE_URL` (optional; defaults to `https://api.openai.com/v1`)
@@ -44,30 +126,3 @@ All credentials are server-only. Never add provider keys to browser code or comm
 - Research instructions do not grant browsing, citations or source retrieval. Those require a connected research tool.
 - No external action is executed by the chat route.
 - The health endpoint reports whether each model profile can resolve to a configured model/key, without returning model IDs or credentials.
-
-## Existing foundation
-
-- Neon Managed Auth protects the workspace and API.
-- Neon Postgres stores authenticated conversations.
-- The API validates message size, history roles and operating-mode keys.
-- Provider credentials remain on the server.
-- Streaming responses are normalised to the client SSE format.
-- Browser voice remains opt-in and foreground-only.
-
-## Next stages
-
-1. Automated tests for routing, provider fallbacks and authorization.
-2. User-approved long-term memory with provenance and retention controls.
-3. Permission broker and capability registry.
-4. Mission orchestration and specialist agents.
-5. Connected research and file retrieval tools.
-6. Native Android companion integration and cross-device continuity.
-
-## Security invariants
-
-1. Secrets remain server-side.
-2. The model cannot silently grant itself new tools or permissions.
-3. External writes and consequential actions require explicit approval.
-4. Memory is inspectable, attributable and deletable.
-5. A capability is displayed as ready only when implemented and health-checked.
-6. Failures are visible; the system never simulates success.
