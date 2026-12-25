@@ -68,3 +68,27 @@ The provider must support the OpenAI-compatible `POST /chat/completions` streami
 - Not implemented yet: account login, cross-device sync, durable long-term memory, live web search, file ingestion, external tool connections, device control and background wake-word listening.
 
 The system inspector reflects these real boundaries. It does not display unimplemented capabilities as connected.
+
+
+## Phase 3 — authenticated cloud workspace
+
+The web workspace now uses Neon Managed Better Auth for operator accounts and Neon Postgres for durable conversations.
+
+- `@neon/auth` provides the browser client and Next.js server integration.
+- `proxy.js` protects the workspace and routes signed-out visitors to `/sign-in`.
+- `/api/sessions` reads and writes only the authenticated user's sessions and messages. The user ID is taken from the verified server session; browser-supplied user IDs are ignored.
+- Session history is restored from Neon after sign-in and remains cached locally for resilience.
+- The existing `jarvis` schema is used; no destructive migration is required.
+- `DATABASE_URL`, `NEON_AUTH_BASE_URL`, and `NEON_AUTH_COOKIE_SECRET` are server-side Vercel environment variables. Never expose them in client code or commit them.
+- The preview branch uses its own Neon Auth origin allowlist. Production must be configured and verified separately before production promotion.
+
+### Phase 3 verification checklist
+
+- [ ] Create an operator account.
+- [ ] Sign out and sign in again.
+- [ ] Reload and confirm the session restores.
+- [ ] Send a conversation and confirm it appears after signing in on another browser/device.
+- [ ] Confirm a signed-out request to `/api/sessions` returns 401.
+- [ ] Confirm one operator cannot read or overwrite another operator's sessions.
+
+The app does not yet implement approved long-term memory or native Android integration. Those remain separate phases.
