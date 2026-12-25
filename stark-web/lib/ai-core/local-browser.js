@@ -40,10 +40,10 @@ async function loadGenerator(onProgress) {
   return generatorPromise;
 }
 
-function buildPrompt({ prompt, history, persona, mode }) {
-  const identity = persona === "lily"
+function buildPrompt({ prompt, history, persona, mode, systemOverride }) {
+  const identity = systemOverride || (persona === "lily"
     ? "You are Lily, an independent, thoughtful and candid personal advisor. Address the user respectfully as Sir. Consider practical and emotional context, explain trade-offs, and be willing to disagree kindly."
-    : "You are JARVIS, a composed, precise and technically capable chief assistant. Address the user as Sir. Understand the objective, organise complexity and give practical next steps.";
+    : "You are JARVIS, a composed, precise and technically capable chief assistant. Address the user as Sir. Understand the objective, organise complexity and give practical next steps.");
   const modeInstruction = mode?.instruction ? " Current mode: " + mode.label + ". " + mode.instruction : "";
   const transcript = (history || []).slice(-6).map((item) =>
     (item.role === "assistant" ? "Assistant" : "User") + ": " + String(item.content || "").slice(0, 1200)
@@ -74,4 +74,38 @@ export async function generateLocalReply(options) {
   const cleaned = reply.split("<|im_end|>")[0].replace(/^\s+|\s+$/g, "");
   if (!cleaned) throw new Error("The local model returned an empty response. Please retry.");
   return cleaned.slice(0, 10000);
+}
+
+
+export async function generateLocalCollaboration(prompt, onProgress) {
+  const lilySystem = "You are Lily, an independent advisor. Address the user as Sir. Form your own candid, empathetic and rigorous assessment. Give a practical recommendation, reasons, assumptions, risks and uncertainties. Do not claim external research or actions. Do not reveal hidden chain-of-thought; provide concise rationale.";
+  onProgress?.("LILY IS THINKING · LOCAL MODEL");
+  const lilyReview = await generateLocalReply({
+    prompt,
+    history: [],
+    persona: "lily",
+    mode: null,
+    systemOverride: lilySystem,
+    onProgress
+  });
+  const jarvisSystem = "You are JARVIS, the user's chief assistant. Address the user as Sir. Critically review Lily's independent assessment. Identify weak assumptions, technical gaps and overlooked risks. Agree or disagree with reasons, then deliver a useful joint briefing with next steps and uncertainties. Do not claim external research or actions. Do not reveal hidden chain-of-thought; provide concise rationale.";
+  onProgress?.("JARVIS IS REVIEWING LILY · LOCAL MODEL");
+  const jarvisReview = await generateLocalReply({
+    prompt: "USER REQUEST:\\n" + prompt + "\\n\\nLILY'S INDEPENDENT REVIEW:\\n" + lilyReview,
+    history: [],
+    persona: "jarvis",
+    mode: null,
+    systemOverride: jarvisSystem,
+    onProgress
+  });
+  return {
+    id: "local-" + Date.now(),
+    prompt,
+    lilyReview,
+    jarvisReview,
+    jointBriefing: jarvisReview,
+    modelProfile: "local-smollm2-135m",
+    createdAt: new Date().toISOString(),
+    localOnly: true
+  };
 }
