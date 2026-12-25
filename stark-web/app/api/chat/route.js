@@ -2,6 +2,7 @@ import { ASSISTANT_MODES, DEFAULT_ASSISTANT_MODE } from "../../../lib/assistant-
 import { auth } from "../../../lib/auth/server";
 import { db } from "../../../lib/db";
 import { buildCoreInstructions, resolveModelRoute } from "../../../lib/ai-core/router";
+import { buildAgentInstructions, resolveSpecialist } from "../../../lib/agents/registry";
 
 export const runtime = "nodejs";
 
@@ -50,6 +51,7 @@ export async function POST(request) {
           .map((item) => ({ role: item.role, content: String(item.content || "").slice(0, 4000) }))
       : [];
 
+    const agent = resolveSpecialist(message, modeKey);
     const route = resolveModelRoute(message, modeKey);
     if (!route.configured) {
       const missing = !route.apiKey ? "AI_API_KEY (or a profile-specific key)" : "AI_MODEL (or a profile-specific model)";
@@ -80,7 +82,7 @@ export async function POST(request) {
         model: route.model,
         stream: true,
         messages: [
-          { role: "system", content: buildCoreInstructions(route.profile, mode) + memoryContext },
+          { role: "system", content: buildCoreInstructions(route.profile, mode) + "\n\n" + buildAgentInstructions(agent) + memoryContext },
           ...history,
           { role: "user", content: message }
         ],
