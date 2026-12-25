@@ -2,10 +2,10 @@ import { getModelProfileStatus } from "../../../lib/ai-core/router";
 import { getAgentDirectory } from "../../../lib/agents/registry";
 
 export async function GET() {
-  const aiReady = modelProfiles.every((profile) => profile.configured);
   const databaseReady = Boolean(process.env.DATABASE_URL);
   const authReady = Boolean(process.env.NEON_AUTH_BASE_URL && process.env.NEON_AUTH_COOKIE_SECRET);
   const modelProfiles = ["fast", "reasoning", "code", "research"].map(getModelProfileStatus);
+  const aiReady = modelProfiles.every((profile) => profile.configured);
   return Response.json({
     ok: true,
     service: "jarvis-core",
