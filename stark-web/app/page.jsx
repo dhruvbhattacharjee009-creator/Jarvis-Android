@@ -240,7 +240,10 @@ export default function Home() {
   }
 
   function speak(text) {
-    if (!voiceOutputRef.current || typeof window === "undefined" || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
+    if (!voiceOutputRef.current || typeof window === "undefined" || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+      if (handsFreeRef.current) window.setTimeout(() => toggleVoiceInput(), 450);
+      return;
+    }
     stopSpeaking();
     const spokenText = text
       .replace(/\`{3}[\s\S]*?\`{3}/g, " Code block omitted. ")
@@ -250,7 +253,10 @@ export default function Home() {
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 12000);
-    if (!spokenText) return;
+    if (!spokenText) {
+      if (handsFreeRef.current) window.setTimeout(() => toggleVoiceInput(), 450);
+      return;
+    }
     const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.lang = voiceLanguage;
     utterance.rate = 0.98;
