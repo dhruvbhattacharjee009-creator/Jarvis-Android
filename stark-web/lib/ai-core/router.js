@@ -37,7 +37,7 @@ function resolveProviderConfig(profile) {
   const cfModel = process.env.CLOUDFLARE_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
   const legacyKey = process.env[envNames.key] || process.env.AI_API_KEY || "";
   if ((profileModel || sharedModel) && legacyKey) {
-    return { configured: true, provider: "openai-compatible", model: profileModel || sharedModel, apiKey: legacyKey, baseUrl: (process.env[envNames.base] || process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\\/$/, "") };
+    return { configured: true, provider: "openai-compatible", model: profileModel || sharedModel, apiKey: legacyKey, baseUrl: (process.env[envNames.base] || process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "") };
   }
   if (cfAccount && cfToken) {
     return { configured: true, provider: "cloudflare-workers-ai", model: profileModel || sharedModel || cfModel, apiKey: cfToken, baseUrl: "https://api.cloudflare.com/client/v4/accounts/" + cfAccount + "/ai/v1" };
