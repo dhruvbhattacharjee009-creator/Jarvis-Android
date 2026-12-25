@@ -2,7 +2,7 @@ import { getModelProfileStatus } from "../../../lib/ai-core/router";
 import { getAgentDirectory } from "../../../lib/agents/registry";
 
 export async function GET() {
-  const aiReady = Boolean(process.env.AI_API_KEY && process.env.AI_MODEL);
+  const aiReady = modelProfiles.every((profile) => profile.configured);
   const databaseReady = Boolean(process.env.DATABASE_URL);
   const authReady = Boolean(process.env.NEON_AUTH_BASE_URL && process.env.NEON_AUTH_COOKIE_SECRET);
   const modelProfiles = ["fast", "reasoning", "code", "research"].map(getModelProfileStatus);
@@ -14,6 +14,9 @@ export async function GET() {
     databaseReady,
     authReady,
     providerConfigured: aiReady,
+    provider: modelProfiles[0]?.provider || "none",
+    providerSetupRequired: !aiReady,
+    freeModel: process.env.CLOUDFLARE_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it",
     orchestration: "specialist-dispatch-v1",
     agentExecution: "specialist-dispatch-v1",
     collaborationEngine: "lily-independent-review-then-jarvis-critique-v1",
