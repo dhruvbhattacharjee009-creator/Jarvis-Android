@@ -418,6 +418,7 @@ export default function Home() {
         const failure = error.message || "I couldn't reach the assistant service. Please try again.";
         answer = failure;
         saveAnswer(failure);
+        speak(failure);
       }
     } finally {
       setBusy(false);
