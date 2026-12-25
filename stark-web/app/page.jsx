@@ -68,6 +68,8 @@ export default function Home() {
   const [speaking, setSpeaking] = useState(false);
   const [voiceConsoleOpen, setVoiceConsoleOpen] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
+  const handsFreeRef = useRef(false);
+  const voiceOutputRef = useRef(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -238,7 +240,7 @@ export default function Home() {
   }
 
   function speak(text) {
-    if (!voiceOutput || typeof window === "undefined" || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
+    if (!voiceOutputRef.current || typeof window === "undefined" || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
     stopSpeaking();
     const spokenText = text
       .replace(/\`{3}[\s\S]*?\`{3}/g, " Code block omitted. ")
@@ -259,7 +261,7 @@ export default function Home() {
     utterance.onstart = () => setSpeaking(true);
     utterance.onend = () => {
       setSpeaking(false);
-      if (handsFree) window.setTimeout(() => toggleVoiceInput(), 450);
+      if (handsFreeRef.current) window.setTimeout(() => toggleVoiceInput(), 450);
     };
     utterance.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(utterance);
@@ -280,7 +282,7 @@ export default function Home() {
     setTranscriptPreview("");
     finalTranscriptRef.current = "";
     recognitionFailedRef.current = false;
-    inputAtRecognitionStartRef.current = input.trim();
+    inputAtRecognitionStartRef.current = inputRef.current?.value?.trim() || "";
     try {
       const recognition = new SpeechRecognition();
       recognition.lang = voiceLanguage;
@@ -307,7 +309,7 @@ export default function Home() {
         setListening(false);
         setTranscriptPreview("");
         const finalText = finalTranscriptRef.current.trim();
-        if (finalText && handsFree) {
+        if (finalText && handsFreeRef.current) {
           window.setTimeout(() => send(finalText), 120);
         } else if (!finalText && !recognitionFailedRef.current) {
           setVoiceError("I didn't catch that. Check microphone permission and try again.");
@@ -315,6 +317,7 @@ export default function Home() {
       };
       recognition.onerror = (event) => {
         recognitionFailedRef.current = true;
+        handsFreeRef.current = false;
         setHandsFree(false);
         setListening(false);
         setTranscriptPreview("");
@@ -422,6 +425,8 @@ export default function Home() {
 
   function startVoiceSession() {
     setVoiceConsoleOpen(true);
+    handsFreeRef.current = true;
+    voiceOutputRef.current = true;
     setHandsFree(true);
     setVoiceOutput(true);
     setVoiceError("");
@@ -430,6 +435,7 @@ export default function Home() {
   }
 
   function endVoiceSession() {
+    handsFreeRef.current = false;
     setHandsFree(false);
     setVoiceConsoleOpen(false);
     recognitionRef.current?.stop();
@@ -449,8 +455,8 @@ export default function Home() {
         <div className="voice-console-state" aria-live="polite">{listening ? "LISTENING" : busy ? "PROCESSING" : speaking ? "SPEAKING" : "STANDBY"}</div>
         <p className="voice-console-description">{listening ? (transcriptPreview || "I'm listening. Speak naturally.") : busy ? "Working through your request. You can interrupt at any time." : speaking ? "JARVIS is responding. Interrupt whenever you need." : voiceError || "Voice session ready. Activate the microphone to begin."}</p>
         <div className="voice-console-controls">
-          {listening ? <button className="voice-console-secondary" onClick={() => { setHandsFree(false); recognitionRef.current?.stop(); setListening(false); }}>PAUSE LISTENING</button> : <button className="voice-console-primary" onClick={() => { setHandsFree(true); setVoiceOutput(true); toggleVoiceInput(); }}><span>⌁</span> START LISTENING</button>}
-          {(speaking || busy) && <button className="voice-console-secondary" onClick={() => { stopSpeaking(); stopResponse(); setHandsFree(false); }}>INTERRUPT</button>}
+          {listening ? <button className="voice-console-secondary" onClick={() => { handsFreeRef.current = false; setHandsFree(false); recognitionRef.current?.stop(); setListening(false); }}>PAUSE LISTENING</button> : <button className="voice-console-primary" onClick={() => { handsFreeRef.current = true; voiceOutputRef.current = true; setHandsFree(true); setVoiceOutput(true); toggleVoiceInput(); }}><span>⌁</span> START LISTENING</button>}
+          {(speaking || busy) && <button className="voice-console-secondary" onClick={() => { stopSpeaking(); stopResponse(); handsFreeRef.current = false; setHandsFree(false); }}>INTERRUPT</button>}
           <button className="voice-console-end" onClick={endVoiceSession}>END SESSION</button>
         </div>
         <div className="voice-console-footer"><span><i className={handsFree ? "voice-live-dot" : ""}/>{handsFree ? "HANDS-FREE TURN-TAKING ON" : "MANUAL VOICE CONTROL"}</span><span>{voiceLanguage.toUpperCase()} · {voiceOutput ? "AUDIO ENABLED" : "AUDIO MUTED"}</span></div>
@@ -497,7 +503,7 @@ export default function Home() {
           </div>
           <div className="system-bar-right">
             <span className="clock-readout">{formatClock(clock)}</span>
-            <button className={"voice-output-toggle" + (voiceOutput ? " enabled" : "")} onClick={() => { const next = !voiceOutput; setVoiceOutput(next); if (!next) stopSpeaking(); }} title="Toggle spoken responses" aria-pressed={voiceOutput}><span>◖</span> VOICE {voiceOutput ? "ON" : "OFF"}</button>
+            <button className={"voice-output-toggle" + (voiceOutput ? " enabled" : "")} onClick={() => { const next = !voiceOutput; voiceOutputRef.current = next; setVoiceOutput(next); if (!next) stopSpeaking(); }} title="Toggle spoken responses" aria-pressed={voiceOutput}><span>◖</span> VOICE {voiceOutput ? "ON" : "OFF"}</button>
             <button className={"voice-console-trigger" + (voiceConsoleOpen ? " active" : "")} onClick={startVoiceSession} title="Open JARVIS voice console"><span>◉</span> VOICE CONSOLE</button>
             <button className={"icon-button inspector-trigger" + (inspectorOpen ? " pressed" : "")} onClick={() => setInspectorOpen((value) => !value)} aria-label="Toggle system inspector">☷</button>
           </div>
