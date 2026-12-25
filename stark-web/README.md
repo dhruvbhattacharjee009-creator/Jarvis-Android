@@ -53,9 +53,17 @@ The provider must support the OpenAI-compatible `POST /chat/completions` streami
 - When speech synthesis is unavailable, the voice flow returns to listening after the text response; when speech recognition is unavailable, the browser reports the limitation and text chat remains available.
 - The microphone is not opened in the background. The operator starts and ends each voice session.
 
+### Clap activation — Phase 2.3
+
+- An explicit **CLAP WAKE** control requests microphone permission and arms a foreground acoustic detector.
+- Two distinct claps within a short recognition window activate the JARVIS Voice Console; a single loud sound does not activate it.
+- The detector calibrates ambient input briefly, applies a noise-adaptive amplitude threshold and a cooldown to reduce accidental triggers.
+- The clap listener releases its microphone stream before handing over to browser speech recognition. Ending or disabling clap wake stops the animation loop and releases all audio tracks.
+- This is acoustic double-clap detection, not a trained sound classifier. It can be affected by room noise, microphone hardware and browser audio processing. Keep the page open and visible; background and locked-screen activation are not supported.
+
 ## Current capability status
 
-- Working: conversations, browser-local session storage, session search, operating profile selection, streamed output, stop generation, optional speech output with voice selection, browser speech input with language selection and error handling (where supported), dedicated voice console with hands-free turn-taking and interruption controls (where supported), system health check.
+- Working: conversations, browser-local session storage, session search, operating profile selection, streamed output, stop generation, optional speech output with voice selection, browser speech input with language selection and error handling (where supported), dedicated voice console with hands-free turn-taking and interruption controls (where supported), foreground double-clap activation (where supported), system health check.
 - Requires provider configuration: full model reasoning.
 - Not implemented yet: account login, cross-device sync, durable long-term memory, live web search, file ingestion, external tool connections, device control and background wake-word listening.
 
