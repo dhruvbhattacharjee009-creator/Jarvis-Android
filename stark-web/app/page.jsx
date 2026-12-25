@@ -96,6 +96,7 @@ export default function Home() {
   const wakeRecognitionRef = useRef(null);
   const wakeRestartRef = useRef(null);
   const wakeCommandRef = useRef(false);
+  const sendRef = useRef(null);
   const finalTranscriptRef = useRef("");
   const recognitionFailedRef = useRef(false);
   const inputAtRecognitionStartRef = useRef("");
@@ -371,7 +372,7 @@ export default function Home() {
             setPersona(called);
             try { localStorage.setItem("jarvis-persona-v1", called); } catch {}
             if (command) {
-              send(command, called);
+              sendRef.current?.(command, called);
             } else {
               speak(called === "lily" ? "I'm here, Sir. What would you like to discuss?" : "Yes, Sir. At your service.", called);
               wakeCommandRef.current = false;
@@ -561,6 +562,8 @@ export default function Home() {
       }
     }
   }
+
+  sendRef.current = send;
 
   function stopResponse() {
     controllerRef.current?.abort();
