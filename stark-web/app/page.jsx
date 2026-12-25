@@ -68,6 +68,12 @@ export default function Home() {
   const [speaking, setSpeaking] = useState(false);
   const [voiceConsoleOpen, setVoiceConsoleOpen] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
+  const [clapArmed, setClapArmed] = useState(false);
+  const clapStreamRef = useRef(null);
+  const clapContextRef = useRef(null);
+  const clapFrameRef = useRef(null);
+  const clapLastAtRef = useRef(0);
+  const clapNoiseRef = useRef(0.012);
   const handsFreeRef = useRef(false);
   const voiceOutputRef = useRef(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -178,6 +184,7 @@ export default function Home() {
 
   useEffect(() => () => {
     recognitionRef.current?.stop();
+    stopClapWake();
     controllerRef.current?.abort();
     if (wakeTimerRef.current) window.clearTimeout(wakeTimerRef.current);
     if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
@@ -430,7 +437,99 @@ export default function Home() {
     controllerRef.current?.abort();
   }
 
+
+  function stopClapWake() {
+    if (clapFrameRef.current) window.cancelAnimationFrame(clapFrameRef.current);
+    clapFrameRef.current = null;
+    clapStreamRef.current?.getTracks().forEach((track) => track.stop());
+    clapStreamRef.current = null;
+    if (clapContextRef.current) {
+      clapContextRef.current.close().catch(() => {});
+      clapContextRef.current = null;
+    }
+    setClapArmed(false);
+  }
+
+  async function startClapWake() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setVoiceError("Clap wake needs microphone access in a secure, supported browser.");
+      return;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      setVoiceError("This browser does not support the audio analyser needed for clap wake.");
+      return;
+    }
+    try {
+      setVoiceError("");
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      clapStreamRef.current = stream;
+      const context = new AudioContextClass();
+      clapContextRef.current = context;
+      await context.resume();
+      const source = context.createMediaStreamSource(stream);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      let calibrationFrames = 0;
+      let previousPeakAt = 0;
+      let lastDetectedAt = 0;
+      clapNoiseRef.current = 0.012;
+      setClapArmed(true);
+
+      const detect = () => {
+        if (!clapStreamRef.current || clapContextRef.current !== context) return;
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i += 1) {
+          const value = (samples[i] - 128) / 128;
+          sum += value * value;
+        }
+        const rms = Math.sqrt(sum / samples.length);
+        if (calibrationFrames < 45) {
+          clapNoiseRef.current = clapNoiseRef.current * 0.88 + rms * 0.12;
+          calibrationFrames += 1;
+        } else {
+          const threshold = Math.max(0.115, clapNoiseRef.current * 4.2);
+          const now = performance.now();
+          if (rms > threshold && now - lastDetectedAt > 170) {
+            lastDetectedAt = now;
+            if (previousPeakAt && now - previousPeakAt >= 180 && now - previousPeakAt <= 850) {
+              stopClapWake();
+              setVoiceError("Double clap detected. Activating JARVIS voice console.");
+              window.setTimeout(() => startVoiceSession(), 320);
+              return;
+            }
+            previousPeakAt = now;
+          } else if (rms < clapNoiseRef.current * 2.2) {
+            clapNoiseRef.current = clapNoiseRef.current * 0.985 + rms * 0.015;
+          }
+        }
+        clapFrameRef.current = window.requestAnimationFrame(detect);
+      };
+      clapFrameRef.current = window.requestAnimationFrame(detect);
+    } catch (error) {
+      stopClapWake();
+      setVoiceError(error.name === "NotAllowedError"
+        ? "Microphone permission was denied. Allow access to enable clap wake."
+        : "Clap wake could not start. Check microphone access and try again.");
+    }
+  }
+
+  function toggleClapWake() {
+    if (clapArmed) {
+      stopClapWake();
+      setVoiceError("Clap wake disabled. The microphone is released.");
+    } else {
+      startClapWake();
+    }
+  }
+
   function startVoiceSession() {
+    if (clapStreamRef.current) stopClapWake();
     setVoiceConsoleOpen(true);
     handsFreeRef.current = true;
     voiceOutputRef.current = true;
@@ -442,6 +541,7 @@ export default function Home() {
   }
 
   function endVoiceSession() {
+    stopClapWake();
     handsFreeRef.current = false;
     setHandsFree(false);
     setVoiceConsoleOpen(false);
@@ -511,6 +611,7 @@ export default function Home() {
           <div className="system-bar-right">
             <span className="clock-readout">{formatClock(clock)}</span>
             <button className={"voice-output-toggle" + (voiceOutput ? " enabled" : "")} onClick={() => { const next = !voiceOutput; voiceOutputRef.current = next; setVoiceOutput(next); if (!next) stopSpeaking(); }} title="Toggle spoken responses" aria-pressed={voiceOutput}><span>◖</span> VOICE {voiceOutput ? "ON" : "OFF"}</button>
+            <button className={"clap-wake-trigger" + (clapArmed ? " armed" : "")} onClick={toggleClapWake} aria-pressed={clapArmed} title="Enable double-clap activation"><span>⌁</span> {clapArmed ? "CLAP WAKE ON" : "CLAP WAKE"}</button>
             <button className={"voice-console-trigger" + (voiceConsoleOpen ? " active" : "")} onClick={startVoiceSession} title="Open JARVIS voice console"><span>◉</span> VOICE CONSOLE</button>
             <button className={"icon-button inspector-trigger" + (inspectorOpen ? " pressed" : "")} onClick={() => setInspectorOpen((value) => !value)} aria-label="Toggle system inspector">☷</button>
           </div>
