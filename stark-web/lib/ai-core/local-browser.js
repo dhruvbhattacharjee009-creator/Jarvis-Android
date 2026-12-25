@@ -1,0 +1,77 @@
+let generatorPromise = null;
+let modelStatus = "not-loaded";
+
+const MODEL_ID = "onnx-community/SmolLM2-135M-Instruct";
+
+export function getLocalModelStatus() {
+  return modelStatus;
+}
+
+async function loadGenerator(onProgress) {
+  if (!generatorPromise) {
+    modelStatus = "downloading";
+    generatorPromise = (async () => {
+      // Load Transformers.js only in the browser; no server bundle or API key is required.
+      const { pipeline, env } = await import(/* webpackIgnore: true */ "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2");
+      env.allowRemoteModels = true;
+      env.allowLocalModels = false;
+      env.useBrowserCache = true;
+      const instance = await pipeline("text-generation", MODEL_ID, {
+        device: "wasm",
+        dtype: "q4",
+        progress_callback: (event) => {
+          if (event?.status === "progress" && Number.isFinite(event.progress)) {
+            modelStatus = "downloading";
+            onProgress?.("DOWNLOADING LOCAL MODEL " + Math.round(event.progress) + "%");
+          } else if (event?.status === "ready") {
+            modelStatus = "ready";
+            onProgress?.("LOCAL MODEL READY");
+          }
+        }
+      });
+      modelStatus = "ready";
+      return instance;
+    })().catch((error) => {
+      generatorPromise = null;
+      modelStatus = "error";
+      throw new Error("Local model could not load: " + (error?.message || "unknown error") + ". Check your connection and browser storage, then retry.");
+    });
+  }
+  return generatorPromise;
+}
+
+function buildPrompt({ prompt, history, persona, mode }) {
+  const identity = persona === "lily"
+    ? "You are Lily, an independent, thoughtful and candid personal advisor. Address the user respectfully as Sir. Consider practical and emotional context, explain trade-offs, and be willing to disagree kindly."
+    : "You are JARVIS, a composed, precise and technically capable chief assistant. Address the user as Sir. Understand the objective, organise complexity and give practical next steps.";
+  const modeInstruction = mode?.instruction ? " Current mode: " + mode.label + ". " + mode.instruction : "";
+  const transcript = (history || []).slice(-6).map((item) =>
+    (item.role === "assistant" ? "Assistant" : "User") + ": " + String(item.content || "").slice(0, 1200)
+  ).join("\n");
+  return "<|im_start|>system\n" + identity + modeInstruction +
+    " You are running as a small on-device model. Be honest about uncertainty and limitations. Do not claim to browse, access files, or perform actions. Give a useful concise answer; for complex tasks, explain that this local model has limited capacity and break the task into manageable steps.\n<|im_end|>\n" +
+    (transcript ? "<|im_start|>user\nConversation so far:\n" + transcript + "\n<|im_end|>\n" : "") +
+    "<|im_start|>user\n" + prompt.slice(0, 4000) + "\n<|im_end|>\n<|im_start|>assistant\n";
+}
+
+export async function generateLocalReply(options) {
+  if (typeof window === "undefined") throw new Error("Local inference is available only in a supported browser.");
+  if (!("indexedDB" in window)) throw new Error("This browser does not support the model cache needed for local inference.");
+  const generate = await loadGenerator(options.onProgress);
+  options.onProgress?.("RUNNING ON-DEVICE AI");
+  const result = await generate(buildPrompt(options), {
+    max_new_tokens: 220,
+    do_sample: true,
+    temperature: 0.65,
+    top_p: 0.9,
+    repetition_penalty: 1.08,
+    return_full_text: false
+  });
+  const output = result?.[0]?.generated_text;
+  const reply = Array.isArray(output)
+    ? output.map((part) => part?.content || "").join("")
+    : String(output || "");
+  const cleaned = reply.split("<|im_end|>")[0].replace(/^\s+|\s+$/g, "");
+  if (!cleaned) throw new Error("The local model returned an empty response. Please retry.");
+  return cleaned.slice(0, 10000);
+}
