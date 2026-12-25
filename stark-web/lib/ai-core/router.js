@@ -11,10 +11,10 @@ const CODE_TERMS = /\b(code|coding|program|programming|debug|repo|repository|api
 
 export function classifyRequest(message, modeKey = "assistant") {
   const text = String(message || "");
-  const complex = text.length > 700 || COMPLEXITY_TERMS.test(text);
   if (modeKey === "engineer" || CODE_TERMS.test(text)) {
-    return { profile: complex ? "reasoning" : "code", reason: "engineering intent" };
+    return { profile: "code", reason: "engineering intent" };
   }
+  const complex = text.length > 700 || COMPLEXITY_TERMS.test(text);
   if (modeKey === "analyst" || RESEARCH_TERMS.test(text)) {
     return { profile: complex ? "reasoning" : "research", reason: "analysis or research intent" };
   }
@@ -27,11 +27,22 @@ export function classifyRequest(message, modeKey = "assistant") {
   return { profile: complex ? "reasoning" : "fast", reason: complex ? "multi-step or complex request" : "everyday request" };
 }
 
+export function getModelProfileStatus(profile) {
+  const envNames = PROFILE_ENV[profile];
+  if (!envNames) return { profile, configured: false, dedicatedModel: false };
+  const model = process.env[envNames.model] || process.env.AI_MODEL || "";
+  const apiKey = process.env[envNames.key] || process.env.AI_API_KEY || "";
+  return {
+    profile,
+    configured: Boolean(model && apiKey),
+    dedicatedModel: Boolean(process.env[envNames.model])
+  };
+}
+
 export function resolveModelRoute(message, modeKey) {
   const classification = classifyRequest(message, modeKey);
   const envNames = PROFILE_ENV[classification.profile];
-  const fallbackModel = process.env.AI_MODEL || "";
-  const model = process.env[envNames.model] || fallbackModel;
+  const model = process.env[envNames.model] || process.env.AI_MODEL || "";
   const apiKey = process.env[envNames.key] || process.env.AI_API_KEY || "";
   const baseUrl = (process.env[envNames.base] || process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
   return {
