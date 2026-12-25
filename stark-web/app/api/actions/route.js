@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const CAPABILITY = "memory.save";
 const CATEGORIES = new Set(["preference", "project", "workflow", "goal", "fact"]);
+const SCOPES = new Set(["jarvis", "lily", "shared"]);
 const TTL_MINUTES = 15;
 
 async function currentUser() {
@@ -54,13 +55,14 @@ export async function POST(request) {
     const body = await request.json();
     if (body.capability !== CAPABILITY) return Response.json({ error: "Capability is not available." }, { status: 400 });
     const category = CATEGORIES.has(body.category) ? body.category : "fact";
+    const personaScope = SCOPES.has(body.personaScope) ? body.personaScope : "shared";
     const content = typeof body.content === "string" ? body.content.trim() : "";
     if (!content || content.length > 2000) return Response.json({ error: "Memory content must contain 1–2000 characters." }, { status: 400 });
 
     const settings = await db.query("SELECT memory_enabled FROM jarvis.user_settings WHERE user_id = $1", [user.id]);
     if (!settings.rows[0]?.memory_enabled) return Response.json({ error: "Enable long-term memory before requesting this action." }, { status: 409 });
 
-    const payload = { category, content };
+    const payload = { category, content, personaScope };
     const summary = "Save an approved " + category + " memory (" + content.length + " characters).";
     const result = await db.query(
       `INSERT INTO jarvis.action_approvals
