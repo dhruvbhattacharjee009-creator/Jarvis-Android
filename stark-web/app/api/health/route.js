@@ -1,4 +1,5 @@
 import { getModelProfileStatus } from "../../../lib/ai-core/router";
+import { getAgentDirectory } from "../../../lib/agents/registry";
 
 export async function GET() {
   const aiReady = Boolean(process.env.AI_API_KEY && process.env.AI_MODEL);
@@ -13,7 +14,9 @@ export async function GET() {
     databaseReady,
     authReady,
     providerConfigured: aiReady,
-    orchestration: "adaptive-model-routing-v1",
+    orchestration: "specialist-dispatch-v1",
+    agentExecution: "single-pass",
+    specialistAgents: getAgentDirectory(),
     actionEngine: "approval-broker-v1",
     registeredCapabilities: ["memory.save"],
     modelProfiles,
