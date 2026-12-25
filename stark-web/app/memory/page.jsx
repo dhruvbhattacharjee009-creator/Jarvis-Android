@@ -11,6 +11,7 @@ export default function MemoryPage() {
   const [memories, setMemories] = useState([]);
   const [content, setContent] = useState("");
   const [category, setCategory] = useState("preference");
+  const [personaScope, setPersonaScope] = useState("shared");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -63,13 +64,13 @@ export default function MemoryPage() {
       const response = await fetch("/api/memory", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: content.trim(), category })
+        body: JSON.stringify({ content: content.trim(), category, personaScope })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to save memory.");
       setMemories((current) => [data.memory, ...current]);
       setContent("");
-      setNotice("Memory saved and available to JARVIS.");
+      setNotice("Memory saved to " + (personaScope === "shared" ? "both assistants" : personaScope.toUpperCase()) + ".");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -109,10 +110,11 @@ export default function MemoryPage() {
 
         <section className="memory-compose">
           <div className="memory-card-label">ADD APPROVED CONTEXT</div>
-          <h2>What should JARVIS remember?</h2>
-          <p>Only information you explicitly enter here is saved. Avoid passwords, API keys and highly sensitive information.</p>
+          <h2>What should your assistants remember?</h2>
+          <p>Choose whether this context belongs to JARVIS, Lily or both. Only information you explicitly enter here is saved.</p>
           <form onSubmit={addMemory}>
             <div className="memory-form-row">
+              <select value={personaScope} onChange={(event) => setPersonaScope(event.target.value)} aria-label="Assistant memory scope"><option value="shared">SHARED · BOTH</option><option value="jarvis">JARVIS ONLY</option><option value="lily">LILY ONLY</option></select>
               <select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Memory category">
                 {CATEGORIES.map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}
               </select>
@@ -125,7 +127,7 @@ export default function MemoryPage() {
 
         <section className="memory-list-section">
           <div className="memory-list-heading"><div><div className="memory-card-label">YOUR MEMORY VAULT</div><h2>Approved memories <span>{memories.length}</span></h2></div><button onClick={load} className="memory-refresh">↻ REFRESH</button></div>
-          {loading ? <div className="memory-empty">Loading your private memory vault…</div> : memories.length ? <div className="memory-list">{memories.map((item) => <article className="memory-item" key={item.id}><div className="memory-item-meta"><span>{item.category.toUpperCase()}</span><time>{new Date(item.updatedAt).toLocaleDateString()}</time></div><p>{item.content}</p><button onClick={() => deleteMemory(item.id)} className="memory-delete">DELETE</button></article>)}</div> : <div className="memory-empty">No approved memories yet. Add a preference, project detail or goal above.</div>}
+          {loading ? <div className="memory-empty">Loading your private memory vault…</div> : memories.length ? <div className="memory-list">{memories.map((item) => <article className="memory-item" key={item.id}><div className="memory-item-meta"><span>{(item.personaScope || "shared").toUpperCase()} · {item.category.toUpperCase()}</span><time>{new Date(item.updatedAt).toLocaleDateString()}</time></div><p>{item.content}</p><button onClick={() => deleteMemory(item.id)} className="memory-delete">DELETE</button></article>)}</div> : <div className="memory-empty">No approved memories yet. Add a preference, project detail or goal above.</div>}
         </section>
         {error && <div className="memory-message error">{error}</div>}
         {notice && <div className="memory-message">{notice}</div>}
