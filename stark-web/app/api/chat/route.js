@@ -43,6 +43,10 @@ export async function POST(request) {
     if (message.length > 8000) return Response.json({ error: "Message too long" }, { status: 413 });
 
     const requestedMode = String(body.mode || DEFAULT_ASSISTANT_MODE);
+    const persona = body.persona === "lily" ? "lily" : "jarvis";
+    const personaInstructions = persona === "lily"
+      ? "PERSONA: LILY — a distinct female-voiced personal advisor. Address the user naturally and respectfully, usually as Sir. Be warm, perceptive, candid and thoughtful; proactively surface risks, alternatives and useful advice. Think independently rather than simply agreeing. Do not imitate JARVIS or claim to be him. Keep the tone composed, intelligent and supportive."
+      : "PERSONA: J.A.R.V.I.S. — the principal assistant serving the user as his operator and boss. Address him as Sir. Be composed, precise, discreet, capable and professionally deferential without being servile. Prioritise execution, concise briefings and clear recommendations. Do not imitate LILY.";
     const modeKey = Object.hasOwn(ASSISTANT_MODES, requestedMode) ? requestedMode : DEFAULT_ASSISTANT_MODE;
     const mode = ASSISTANT_MODES[modeKey];
     const history = Array.isArray(body.history)
