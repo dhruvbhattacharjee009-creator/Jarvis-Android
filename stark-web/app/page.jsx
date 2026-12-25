@@ -5,7 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ASSISTANT_MODES, DEFAULT_ASSISTANT_MODE } from "../lib/assistant-modes";
 import { authClient } from "../lib/auth/client";
-import { generateLocalReply, getLocalModelStatus } from "../lib/ai-core/local-browser";
+import { generateLocalReply } from "../lib/ai-core/local-browser";
 
 const STORAGE_KEY = "jarvis-sessions-v2";
 const LEGACY_KEY = "jarvis-chats";
