@@ -90,3 +90,13 @@ All keys must remain server-side in Vercel environment variables.
 - Cross-origin state-changing requests are rejected. No arbitrary code, shell, filesystem, network or third-party account execution is exposed.
 - `/actions` provides the permission and audit workspace. The command rail links to both Memory Vault and Action Control.
 - This phase uses the existing Neon and Vercel resources; it introduces no paid dependency.
+
+
+## Phase 8 — Specialist Agent Orchestration
+
+- A deterministic server-side dispatcher selects one specialist from an allowlisted registry: Chief of Staff, Strategy Analyst, Systems Engineer, Research Analyst, Learning Specialist or Briefing Editor.
+- Existing operating modes can explicitly select the matching specialist; otherwise intent rules dispatch the request.
+- The selected specialist contributes a bounded role instruction while the existing model router selects the compatible model profile.
+- Execution is deliberately single-pass: one provider completion per user turn. This avoids silently multiplying inference usage or introducing new paid infrastructure in this ₹0 project.
+- The model is not told that other agents collaborated or that tools ran. No specialist can grant itself capabilities; external writes remain behind Phase 7 approval controls.
+- The health endpoint exposes the public agent directory and execution mode without secrets.
