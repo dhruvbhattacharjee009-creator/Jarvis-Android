@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ASSISTANT_MODES, DEFAULT_ASSISTANT_MODE } from "../lib/assistant-modes";
+import { authClient } from "../lib/auth/client";
 
 const STORAGE_KEY = "jarvis-sessions-v2";
 const LEGACY_KEY = "jarvis-chats";
@@ -82,6 +83,8 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [clock, setClock] = useState(new Date());
   const [coreStatus, setCoreStatus] = useState("checking");
+  const [operatorLabel, setOperatorLabel] = useState("Operator");
+  const [cloudStatus, setCloudStatus] = useState("CONNECTING");
   const [providerReady, setProviderReady] = useState(false);
   const [wakeSequence, setWakeSequence] = useState(false);
   const wakeTimerRef = useRef(null);
@@ -104,6 +107,26 @@ export default function Home() {
   }, [sessions, search]);
 
   useEffect(() => {
+    let cancelled = false;
+    authClient.getSession().then((result) => {
+      const user = result?.data?.user;
+      if (user && !cancelled) setOperatorLabel(user.name || user.email || "Operator");
+    }).catch(() => {});
+    fetch("/api/sessions", { cache: "no-store" }).then(async (response) => {
+      if (!response.ok) throw new Error("Cloud unavailable");
+      const data = await response.json();
+      const loaded = normalizeSessions(data.sessions);
+      if (!cancelled) {
+        if (loaded.length) {
+          setSessions(loaded);
+          setActiveId(loaded[0].id);
+          activeIdRef.current = loaded[0].id;
+          setMessages(loaded[0].messages.length ? loaded[0].messages : [INITIAL_MESSAGE]);
+          setMode(loaded[0].mode);
+        }
+        setCloudStatus("CLOUD SYNCED");
+      }
+    }).catch(() => { if (!cancelled) setCloudStatus("LOCAL ONLY"); });
     if (window.matchMedia("(max-width: 700px)").matches) setSidebarOpen(false);
     try {
       const stored = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY) || "[]";
@@ -119,6 +142,8 @@ export default function Home() {
       setSessions([]);
     }
   }, []);
+
+  useEffect(() => () => { cancelled = true; }, []);
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); } catch { /* storage quota or private mode */ }
@@ -189,6 +214,19 @@ export default function Home() {
     if (wakeTimerRef.current) window.clearTimeout(wakeTimerRef.current);
     if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
   }, []);
+
+  async function persistCloudSession(id, title, nextMessages, nextMode = mode) {
+    try {
+      const response = await fetch("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, title, mode: nextMode, messages: nextMessages }) });
+      if (!response.ok) throw new Error("Cloud save failed");
+      setCloudStatus("CLOUD SYNCED");
+    } catch { setCloudStatus("LOCAL ONLY"); }
+  }
+
+  async function signOutOperator() {
+    await authClient.signOut();
+    window.location.replace("/sign-in");
+  }
 
   function persistSession(id, title, nextMessages, nextMode = mode) {
     const session = { id, title: title.slice(0, 80), mode: nextMode, messages: nextMessages, updatedAt: Date.now() };
@@ -428,6 +466,7 @@ export default function Home() {
         speak(failure);
       }
     } finally {
+      if (answer) await persistCloudSession(id, title, [...next.slice(0, -1), { role: "assistant", content: answer }], mode);
       setBusy(false);
       controllerRef.current = null;
     }
@@ -595,8 +634,8 @@ export default function Home() {
 
         <div className="rail-footer">
           <div className="operator-avatar">O</div>
-          <div className="operator-copy"><strong>Operator</strong><span>Local workspace</span></div>
-          <span className="footer-lock" title="Session history is stored on this device">⌑</span>
+          <div className="operator-copy"><strong>{operatorLabel}</strong><span>{cloudStatus}</span></div>
+          <button className="footer-lock" onClick={signOutOperator} title="Sign out of JARVIS" aria-label="Sign out">↗</button>
         </div>
       </aside>
 
@@ -650,7 +689,7 @@ export default function Home() {
 
             <div className="command-composer-wrap">
               <form className="command-composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
-                <div className="composer-topline"><span className="composer-mode-dot" /><span>{modeInfo.label.toUpperCase()} CHANNEL</span><span className="composer-secure">LOCAL SESSION</span><label className="voice-language-label" htmlFor="voice-language">INPUT</label><select id="voice-language" className="voice-language" value={voiceLanguage} onChange={(event) => setVoiceLanguage(event.target.value)} aria-label="Voice language"><option value="en-IN">EN-IN</option><option value="en-US">EN-US</option><option value="hi-IN">HI-IN</option></select>{voiceChoices.length > 0 && <select className="voice-language voice-choice" value={selectedVoiceURI} onChange={(event) => setSelectedVoiceURI(event.target.value)} aria-label="Spoken voice"><option value="">AUTO VOICE</option>{voiceChoices.map((voice) => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}</select>}</div>
+                <div className="composer-topline"><span className="composer-mode-dot" /><span>{modeInfo.label.toUpperCase()} CHANNEL</span><span className="composer-secure">{cloudStatus}</span><label className="voice-language-label" htmlFor="voice-language">INPUT</label><select id="voice-language" className="voice-language" value={voiceLanguage} onChange={(event) => setVoiceLanguage(event.target.value)} aria-label="Voice language"><option value="en-IN">EN-IN</option><option value="en-US">EN-US</option><option value="hi-IN">HI-IN</option></select>{voiceChoices.length > 0 && <select className="voice-language voice-choice" value={selectedVoiceURI} onChange={(event) => setSelectedVoiceURI(event.target.value)} aria-label="Spoken voice"><option value="">AUTO VOICE</option>{voiceChoices.map((voice) => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}</select>}</div>
                 <textarea ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); } }} placeholder="Give JARVIS an objective…" rows={2} />
                 <div className="composer-controls"><div className="composer-hint"><kbd>↵</kbd> send <span>·</span> <kbd>⇧ ↵</kbd> new line</div>
                   <div className="composer-actions">{speaking && <button type="button" className="stop-control audio-stop" onClick={stopSpeaking}><span>■</span> Audio</button>}<button type="button" className={"mic-control" + (listening ? " recording" : "")} onClick={toggleVoiceInput} title={listening ? "Stop voice input" : "Start voice input"} aria-label={listening ? "Stop voice input" : "Start voice input"} aria-pressed={listening}>⌁</button>
@@ -670,11 +709,11 @@ export default function Home() {
             <div className="inspector-block"><div className="inspector-label">SYSTEM MODULES</div>
               <div className="module-row"><span><i className={coreStatus === "online" ? "module-live" : "module-muted"} />Application API</span><b>{coreStatus === "online" ? "ONLINE" : coreStatus === "offline" ? "OFFLINE" : "CHECKING"}</b></div>
               <div className="module-row"><span><i className={providerReady ? "module-live" : "module-muted"} />Model provider</span><b>{providerReady ? "READY" : "NOT SET"}</b></div>
-              <div className="module-row"><span><i className="module-live" />Session memory</span><b>ON DEVICE</b></div>
+              <div className="module-row"><span><i className="module-live" />Session memory</span><b>CLOUD + LOCAL</b></div>
               <div className="module-row"><span><i className="module-muted" />External tools</span><b>NOT CONNECTED</b></div>
             </div>
             <div className="inspector-block session-context"><div className="inspector-label">SESSION CONTEXT</div><div className="context-pair"><span>Current thread</span><b>{activeId ? "Active" : "New"}</b></div><div className="context-pair"><span>Messages</span><b>{messages.filter((item) => item.role === "user").length}</b></div><div className="context-pair"><span>Voice output</span><b>{voiceOutput ? "Enabled" : "Disabled"}</b></div></div>
-            <div className="inspector-bottom"><button onClick={checkCore}><span>↻</span> Run system check</button><p>History is stored in this browser. Provider credentials stay server-side.</p></div>
+            <div className="inspector-bottom"><button onClick={checkCore}><span>↻</span> Run system check</button><p>Conversations sync to your private Neon account. Provider credentials stay server-side.</p></div>
           </aside>}
         </div>
       </section>
