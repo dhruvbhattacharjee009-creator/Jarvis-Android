@@ -80,3 +80,13 @@ All keys must remain server-side in Vercel environment variables.
 4. Memory must be inspectable, attributable and deletable.
 5. A capability is displayed as ready only when implemented and health-checked.
 6. Failures are visible; the system never simulates success.
+
+
+## Phase 7 — Secure Action Engine
+
+- An owner-scoped approval broker records pending action requests with a 15-minute expiry.
+- The first registered capability is `memory.save`; it creates an approved memory only after explicit user approval.
+- The decision endpoint locks the approval row, verifies owner, pending status, expiry and SHA-256 payload integrity, then executes the memory insert and audit update in one transaction.
+- Cross-origin state-changing requests are rejected. No arbitrary code, shell, filesystem, network or third-party account execution is exposed.
+- `/actions` provides the permission and audit workspace. The command rail links to both Memory Vault and Action Control.
+- This phase uses the existing Neon and Vercel resources; it introduces no paid dependency.
