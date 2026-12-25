@@ -292,7 +292,7 @@ export default function Home() {
 
   function speak(text, voicePersona = persona) {
     if (!voiceOutputRef.current || typeof window === "undefined" || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-      if (handsFreeRef.current) window.setTimeout(() => toggleVoiceInput(), 450);
+      if (handsFreeRef.current) window.setTimeout(() => wakeWordMode ? startWakeWordListening() : toggleVoiceInput(), 500);
       return;
     }
     stopSpeaking();
@@ -540,7 +540,7 @@ export default function Home() {
         if (!answer) answer = "The provider returned an empty response.";
         saveAnswer(answer);
       }
-      speak(answer);
+      speak(answer, personaOverride || persona);
     } catch (error) {
       if (error.name === "AbortError") {
         const stopped = answer ? answer + "\n\n_Response stopped._" : "Response stopped.";
@@ -549,12 +549,16 @@ export default function Home() {
         const failure = error.message || "I couldn't reach the assistant service. Please try again.";
         answer = failure;
         saveAnswer(failure);
-        speak(failure);
+        speak(failure, personaOverride || persona);
       }
     } finally {
       if (answer) await persistCloudSession(id, title, [...next.slice(0, -1), { role: "assistant", content: answer }], mode);
       setBusy(false);
       controllerRef.current = null;
+      if (wakeWordMode && handsFreeRef.current && !voiceOutputRef.current) {
+        wakeCommandRef.current = false;
+        wakeRestartRef.current = window.setTimeout(startWakeWordListening, 500);
+      }
     }
   }
 
