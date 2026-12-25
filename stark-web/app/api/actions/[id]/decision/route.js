@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CATEGORIES = new Set(["preference", "project", "workflow", "goal", "fact"]);
+const SCOPES = new Set(["jarvis", "lily", "shared"]);
 
 async function currentUser() {
   const { data } = await auth.getSession();
@@ -73,9 +74,9 @@ export async function POST(request, { params }) {
     }
 
     const payload = approval.input_payload;
-    if (!payload || !CATEGORIES.has(payload.category) || typeof payload.content !== "string" ||
+    if (!payload || !CATEGORIES.has(payload.category) || !SCOPES.has(payload.personaScope) || typeof payload.content !== "string" ||
         !payload.content.trim() || payload.content.length > 2000 ||
-        digest({ category: payload.category, content: payload.content }) !== approval.input_digest) {
+        digest({ category: payload.category, content: payload.content, personaScope: payload.personaScope }) !== approval.input_digest) {
       await client.query("UPDATE jarvis.action_approvals SET status = 'failed', decided_at = NOW(), result_summary = 'Payload verification failed' WHERE id = $1", [id]);
       await client.query("COMMIT");
       return Response.json({ error: "Approval payload failed integrity verification." }, { status: 409 });
@@ -89,8 +90,8 @@ export async function POST(request, { params }) {
     }
 
     await client.query(
-      "INSERT INTO jarvis.memories (user_id, category, content, user_approved) VALUES ($1, $2, $3, TRUE)",
-      [user.id, payload.category, payload.content.trim()]
+      "INSERT INTO jarvis.memories (user_id, category, content, persona_scope, user_approved) VALUES ($1, $2, $3, $4, TRUE)",
+      [user.id, payload.category, payload.content.trim(), payload.personaScope]
     );
     await client.query(
       "UPDATE jarvis.action_approvals SET status = 'executed', decided_at = NOW(), executed_at = NOW(), result_summary = 'Memory saved after explicit approval' WHERE id = $1 AND user_id = $2",
