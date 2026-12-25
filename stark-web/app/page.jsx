@@ -176,7 +176,7 @@ export default function Home() {
       const response = await fetch("/api/health", { cache: "no-store" });
       const data = await response.json();
       setCoreStatus(response.ok && data.ok ? "online" : "offline");
-      setProviderReady(Boolean(data.aiReady));
+      setProviderReady(Boolean(data.aiReady || data.localInferenceAvailable));
     } catch {
       setCoreStatus("offline");
       setProviderReady(false);
@@ -813,7 +813,7 @@ export default function Home() {
                   </div>
                 </div>
               </form>
-              <div className="voice-feedback" aria-live="polite">{listening ? <><i className="listening-pulse" /> Listening in {voiceLanguage}… speak now</> : speaking ? "JARVIS is speaking…" : transcriptPreview ? "Recognising: " + transcriptPreview : voiceError ? voiceError : voiceOutput ? "Spoken replies enabled" : "Voice ready · activate microphone to speak"}</div><div className="composer-footnote">JARVIS CORE <span>·</span> {providerReady ? "AI PROVIDER CONFIGURED" : "MODEL PROVIDER NOT CONFIGURED"} <span>·</span> VERIFY CRITICAL OUTPUTS</div>
+              <div className="voice-feedback" aria-live="polite">{listening ? <><i className="listening-pulse" /> Listening in {voiceLanguage}… speak now</> : speaking ? "JARVIS is speaking…" : transcriptPreview ? "Recognising: " + transcriptPreview : voiceError ? voiceError : voiceOutput ? "Spoken replies enabled" : "Voice ready · activate microphone to speak"}</div><div className="composer-footnote">JARVIS CORE <span>·</span> {providerReady ? "AI ENGINE AVAILABLE" : "AI ENGINE UNAVAILABLE"} <span>·</span> VERIFY CRITICAL OUTPUTS</div>
             </div>
           </section>
 
@@ -824,7 +824,7 @@ export default function Home() {
             <div className="inspector-block"><div className="inspector-label">ACTIVE PROFILE</div><div className="profile-name">{modeInfo.label}</div><p>{modeInfo.description}</p></div>
             <div className="inspector-block"><div className="inspector-label">SYSTEM MODULES</div>
               <div className="module-row"><span><i className={coreStatus === "online" ? "module-live" : "module-muted"} />Application API</span><b>{coreStatus === "online" ? "ONLINE" : coreStatus === "offline" ? "OFFLINE" : "CHECKING"}</b></div>
-              <div className="module-row"><span><i className={providerReady ? "module-live" : "module-muted"} />Model provider</span><b>{providerReady ? "READY" : "NOT SET"}</b></div>
+              <div className="module-row"><span><i className={providerReady ? "module-live" : "module-muted"} />Inference engine</span><b>{providerReady ? "AVAILABLE" : "UNAVAILABLE"}</b></div>
               <div className="module-row"><span><i className="module-live" />Session memory</span><b>CLOUD + LOCAL</b></div>
               <div className="module-row"><span><i className="module-muted" />External tools</span><b>NOT CONNECTED</b></div>
             </div>
