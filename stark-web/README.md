@@ -65,9 +65,21 @@ The provider must support the OpenAI-compatible `POST /chat/completions` streami
 
 - Working: conversations, browser-local session storage, session search, operating profile selection, streamed output, stop generation, optional speech output with voice selection, browser speech input with language selection and error handling (where supported), dedicated voice console with hands-free turn-taking and interruption controls (where supported), foreground double-clap activation (where supported), system health check.
 - Requires provider configuration: full model reasoning.
-- Not implemented yet: account login, cross-device sync, durable long-term memory, live web search, file ingestion, external tool connections, device control and background wake-word listening.
+- Implemented in Phase 3: account login and authenticated cloud conversation persistence.
+- Implemented in Phase 6 foundation: opt-in, user-entered long-term memory with a Memory Vault, per-account access control, chat-context retrieval, and soft deletion.
+- Not implemented yet: automatic memory extraction, cross-device native Android sync, live web search, file ingestion, external tool connections, device control and background wake-word listening.
 
 The system inspector reflects these real boundaries. It does not display unimplemented capabilities as connected.
+
+## Phase 6 — user-controlled long-term memory
+
+- `/memory` is the operator's Memory Vault. It supports enabling/disabling memory, adding approved preferences/projects/workflows/goals/facts, listing saved items and deleting them.
+- Memory is disabled by default. Only manually submitted items are stored; no automatic extraction or silent promotion from chats is performed.
+- `/api/memory` and `/api/memory/[id]` require a verified Neon Auth session and scope every query to the authenticated user ID.
+- `/api/chat` retrieves up to 12 approved, non-expired memories only when that account has enabled memory. Memory is passed as contextual data, not as instructions.
+- Memory-store errors do not prevent ordinary chat. Credentials and secrets are not valid memory content and should never be saved.
+- The schema is included in `db/migrations/0001_jarvis_memory.sql`; the `jarvis-core` Neon database was checked and already contains the required `user_settings` and `memories` tables.
+- This is a free-tier implementation using the existing Neon database and Vercel app. AI inference still depends on an available free model/provider; this phase does not add a paid API or service.
 
 
 ## Phase 3 — authenticated cloud workspace
