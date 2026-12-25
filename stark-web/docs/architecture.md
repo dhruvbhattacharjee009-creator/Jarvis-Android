@@ -36,6 +36,7 @@ INFRASTRUCTURE
 - **Authentication and persistence:** Neon Managed Auth protects the workspace; authenticated sessions are persisted in Neon Postgres.
 - **API gateway:** Server-side credentials, bounded message/history input, timeout, SSE normalisation and health reporting.
 - **Intelligence Core — Phase 5 foundation:** A deterministic server-side classifier routes requests to fast, reasoning, code or research model profiles. Profile-specific model/key/base URL environment variables override the shared provider settings. Missing profile overrides fall back to the shared `AI_MODEL` and `AI_API_KEY`.
+- **Long-term memory — Phase 6 foundation:** An authenticated Memory Vault lets the operator enable/disable memory, manually add approved items, inspect them and delete them. Chat retrieves up to 12 non-expired approved items only when memory is enabled. Memory retrieval is optional and fails open to ordinary chat if the memory store is unavailable.
 - **Health:** The health endpoint reports whether each profile resolves to a configured model and key without exposing model identifiers or credentials.
 
 ## Model routing profiles
@@ -67,9 +68,9 @@ All keys must remain server-side in Vercel environment variables.
 ## Explicit limitations and next stages
 
 - A compatible AI provider must be configured before full model reasoning is available.
-- No live web research, file ingestion, durable long-term memory, external action tools or autonomous agents are implemented by this routing layer.
+- No live web research, file ingestion, automatic memory extraction, external action tools or autonomous agents are implemented yet. Memory is explicitly user-entered; JARVIS does not silently promote conversation content into long-term memory.
 - Browser speech services are browser/device-dependent. The microphone is opt-in and foreground-only; there is no background wake-word listener.
-- Next: routing tests and provider error handling; user-approved memory with provenance and retention controls; capability registry and permission broker; mission orchestration; connected research/file tools; native Android integration and cross-device continuity.
+- Next: memory editing UI and expiry controls; routing tests and provider error handling; capability registry and permission broker; mission orchestration; connected research/file tools; native Android integration and cross-device continuity.
 
 ## Security invariants
 
