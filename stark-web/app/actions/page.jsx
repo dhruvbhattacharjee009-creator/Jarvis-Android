@@ -78,7 +78,7 @@ export default function ActionsPage() {
         <form onSubmit={requestSave}>
           <div className="actions-form-row">
             <select value={personaScope} onChange={e => setPersonaScope(e.target.value)} aria-label="Assistant memory scope"><option value="shared">SHARED · BOTH</option><option value="jarvis">JARVIS ONLY</option><option value="lily">LILY ONLY</option></select>
-            <select value={category> onChange={e => setCategory(e.target.value)} aria-label="Memory category">{CATEGORIES.map(x => <option key={x} value={x}>{x.toUpperCase()}</option>)}</select>
+            <select value={category} onChange={e => setCategory(e.target.value)} aria-label="Memory category">{CATEGORIES.map(x => <option key={x} value={x}>{x.toUpperCase()}</option>)}</select>
             <span>{content.length}/2000</span>
           </div>
           <textarea value={content} maxLength={2000} onChange={e => setContent(e.target.value)} placeholder="Describe the memory JARVIS should save…" />
