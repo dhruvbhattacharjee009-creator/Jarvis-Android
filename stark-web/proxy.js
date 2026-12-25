@@ -6,5 +6,5 @@ export default auth.middleware({
 });
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icon.svg).*)"]
+  matcher: ["/((?!api/|_next/static|_next/image|favicon.ico|manifest.webmanifest|icon.svg).*)"]
 };
