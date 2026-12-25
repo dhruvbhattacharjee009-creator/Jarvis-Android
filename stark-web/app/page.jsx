@@ -141,9 +141,8 @@ export default function Home() {
     } catch {
       setSessions([]);
     }
+    return () => { cancelled = true; };
   }, []);
-
-  useEffect(() => () => { cancelled = true; }, []);
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); } catch { /* storage quota or private mode */ }
