@@ -293,7 +293,7 @@ export default function Home() {
 
   function speak(text, voicePersona = persona) {
     if (!voiceOutputRef.current || typeof window === "undefined" || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-      if (handsFreeRef.current) window.setTimeout(() => wakeWordMode ? startWakeWordListening() : toggleVoiceInput(), 500);
+      if (handsFreeRef.current) wakeRestartRef.current = window.setTimeout(() => { if (handsFreeRef.current) startWakeWordListening(); }, 500);
       return;
     }
     stopSpeaking();
@@ -306,7 +306,7 @@ export default function Home() {
       .trim()
       .slice(0, 12000);
     if (!spokenText) {
-      if (handsFreeRef.current) window.setTimeout(() => toggleVoiceInput(), 450);
+      if (handsFreeRef.current) wakeRestartRef.current = window.setTimeout(() => { if (handsFreeRef.current) startWakeWordListening(); }, 500);
       return;
     }
     const utterance = new SpeechSynthesisUtterance(spokenText);
@@ -322,7 +322,7 @@ export default function Home() {
     utterance.onstart = () => setSpeaking(true);
     utterance.onend = () => {
       setSpeaking(false);
-      if (handsFreeRef.current) window.setTimeout(() => toggleVoiceInput(), 450);
+      if (handsFreeRef.current) wakeRestartRef.current = window.setTimeout(() => { if (handsFreeRef.current) startWakeWordListening(); }, 500);
     };
     utterance.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(utterance);
