@@ -58,6 +58,7 @@ export default function Home() {
   const [messages, setMessages] = useState([INITIAL_MESSAGE]);
   const [mode, setMode] = useState(DEFAULT_ASSISTANT_MODE);
   const [persona, setPersona] = useState("jarvis");
+  const [wakeWordMode, setWakeWordMode] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
@@ -92,6 +93,9 @@ export default function Home() {
   const feedRef = useRef(null);
   const activeIdRef = useRef("");
   const recognitionRef = useRef(null);
+  const wakeRecognitionRef = useRef(null);
+  const wakeRestartRef = useRef(null);
+  const wakeCommandRef = useRef(false);
   const finalTranscriptRef = useRef("");
   const recognitionFailedRef = useRef(false);
   const inputAtRecognitionStartRef = useRef("");
@@ -286,7 +290,7 @@ export default function Home() {
     setSpeaking(false);
   }
 
-  function speak(text) {
+  function speak(text, voicePersona = persona) {
     if (!voiceOutputRef.current || typeof window === "undefined" || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
       if (handsFreeRef.current) window.setTimeout(() => toggleVoiceInput(), 450);
       return;
@@ -306,9 +310,9 @@ export default function Home() {
     }
     const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.lang = voiceLanguage;
-    utterance.rate = persona === "lily" ? 1.02 : 0.94;
-    utterance.pitch = persona === "lily" ? 1.12 : 0.88;
-    const preferredGender = persona === "lily" ? /female|woman|zira|samantha|susan|karen|moira|tessa|ava|jenny|aria|libby|sonia/i : /male|man|david|mark|guy|daniel|george|james|ryan|andrew/i;
+    utterance.rate = voicePersona === "lily" ? 1.02 : 0.94;
+    utterance.pitch = voicePersona === "lily" ? 1.12 : 0.88;
+    const preferredGender = voicePersona === "lily" ? /female|woman|zira|samantha|susan|karen|moira|tessa|ava|jenny|aria|libby|sonia/i : /male|man|david|mark|guy|daniel|george|james|ryan|andrew/i;
     const voice = voiceChoices.find((item) => item.voiceURI === selectedVoiceURI) ||
       voiceChoices.find((item) => preferredGender.test(item.name) && item.lang.toLowerCase().startsWith(voiceLanguage.split("-")[0].toLowerCase())) ||
       voiceChoices.find((item) => item.lang.toLowerCase() === voiceLanguage.toLowerCase()) ||
@@ -321,6 +325,83 @@ export default function Home() {
     };
     utterance.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(utterance);
+  }
+
+  function stopWakeWordListening() {
+    if (wakeRestartRef.current) window.clearTimeout(wakeRestartRef.current);
+    wakeRestartRef.current = null;
+    wakeRecognitionRef.current?.stop();
+    wakeRecognitionRef.current = null;
+    setWakeWordMode(false);
+  }
+
+  function startWakeWordListening() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceError("Wake-word listening is not supported in this browser. Use the microphone button instead.");
+      return;
+    }
+    stopWakeWordListening();
+    handsFreeRef.current = true;
+    setHandsFree(true);
+    setVoiceOutput(true);
+    voiceOutputRef.current = true;
+    setVoiceError("");
+    setWakeWordMode(true);
+
+    const listen = () => {
+      if (!handsFreeRef.current || wakeCommandRef.current) return;
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.lang = voiceLanguage;
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+        recognition.onstart = () => setListening(true);
+        recognition.onresult = (event) => {
+          for (let index = event.resultIndex; index < event.results.length; index += 1) {
+            if (!event.results[index].isFinal) continue;
+            const heard = event.results[index][0].transcript.trim();
+            const match = heard.match(/(?:hey|okay|ok)?\\s*(jarvis|lily)\\b[,:.!\\s-]*(.*)$/i);
+            if (!match) continue;
+            const called = match[1].toLowerCase() === "lily" ? "lily" : "jarvis";
+            const command = (match[2] || "").trim();
+            wakeCommandRef.current = true;
+            recognition.stop();
+            setPersona(called);
+            try { localStorage.setItem("jarvis-persona-v1", called); } catch {}
+            if (command) {
+              send(command, called);
+            } else {
+              speak(called === "lily" ? "I'm here, Sir. What would you like to discuss?" : "Yes, Sir. At your service.", called);
+              wakeCommandRef.current = false;
+              wakeRestartRef.current = window.setTimeout(listen, 1100);
+            }
+            return;
+          }
+        };
+        recognition.onerror = (event) => {
+          if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+            handsFreeRef.current = false;
+            setHandsFree(false);
+            setWakeWordMode(false);
+            setVoiceError("Microphone permission or browser speech service is unavailable.");
+          }
+        };
+        recognition.onend = () => {
+          setListening(false);
+          if (handsFreeRef.current && !wakeCommandRef.current) {
+            wakeRestartRef.current = window.setTimeout(listen, 350);
+          }
+        };
+        wakeRecognitionRef.current = recognition;
+        recognition.start();
+      } catch {
+        setListening(false);
+        setVoiceError("Could not start wake-word listening. Check microphone permission.");
+      }
+    };
+    listen();
   }
 
   function toggleVoiceInput() {
@@ -394,7 +475,7 @@ export default function Home() {
     }
   }
 
-  async function send(value = input) {
+  async function send(value = input, personaOverride = null) {
     const prompt = value.trim();
     if (!prompt || busy) return;
     const id = activeId || createSessionId();
@@ -423,7 +504,7 @@ export default function Home() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: prompt, history, mode, persona }),
+        body: JSON.stringify({ message: prompt, history, mode, persona: personaOverride || persona }),
         signal: controller.signal
       });
       if (!response.ok) throw new Error("Request failed (" + response.status + ").");
@@ -604,13 +685,13 @@ export default function Home() {
         <div className="voice-console-top"><div><span className="voice-console-kicker">STARK SYSTEMS · AUDIO INTERFACE</span><h2>{persona === "lily" ? "LILY" : "JARVIS"} <em>Voice Console</em></h2></div><button className="voice-console-close" onClick={endVoiceSession} aria-label="Close voice console">×</button></div>
         <div className={"voice-console-reactor" + (listening ? " listening" : busy ? " processing" : speaking ? " speaking" : "")}><div className="voice-reactor-grid" /><div className="voice-reactor-halo" /><ArcCore active={listening || busy || speaking} /><div className="voice-console-bars"><i/><i/><i/><i/><i/><i/><i/></div></div>
         <div className="voice-console-state" aria-live="polite">{listening ? "LISTENING" : busy ? "PROCESSING" : speaking ? "SPEAKING" : "STANDBY"}</div>
-        <p className="voice-console-description">{listening ? (transcriptPreview || "I'm listening. Speak naturally.") : busy ? "Working through your request. You can interrupt at any time." : speaking ? "JARVIS is responding. Interrupt whenever you need." : voiceError || "Voice session ready. Activate the microphone to begin."}</p>
+        <p className="voice-console-description">{listening ? (transcriptPreview || "I'm listening. Speak naturally.") : busy ? "Working through your request. You can interrupt at any time." : speaking ? "JARVIS is responding. Interrupt whenever you need." : voiceError || "Say “Jarvis” or “Lily” followed by your request. Keep this session open while using wake words."}</p>
         <div className="voice-console-controls">
-          {listening ? <button className="voice-console-secondary" onClick={() => { handsFreeRef.current = false; setHandsFree(false); recognitionRef.current?.stop(); setListening(false); }}>PAUSE LISTENING</button> : <button className="voice-console-primary" onClick={() => { handsFreeRef.current = true; voiceOutputRef.current = true; setHandsFree(true); setVoiceOutput(true); toggleVoiceInput(); }}><span>⌁</span> START LISTENING</button>}
+          {handsFree ? <button className="voice-console-secondary" onClick={() => { handsFreeRef.current = false; setHandsFree(false); stopWakeWordListening(); recognitionRef.current?.stop(); setListening(false); }}>PAUSE WAKE WORDS</button> : <button className="voice-console-primary" onClick={startWakeWordListening}><span>⌁</span> ACTIVATE “JARVIS” / “LILY”</button>}
           {(speaking || busy) && <button className="voice-console-secondary" onClick={() => { stopSpeaking(); stopResponse(); handsFreeRef.current = false; setHandsFree(false); }}>INTERRUPT</button>}
           <button className="voice-console-end" onClick={endVoiceSession}>END SESSION</button>
         </div>
-        <div className="voice-console-footer"><span><i className={handsFree ? "voice-live-dot" : ""}/>{handsFree ? "HANDS-FREE TURN-TAKING ON" : "MANUAL VOICE CONTROL"}</span><span>{voiceLanguage.toUpperCase()} · {voiceOutput ? "AUDIO ENABLED" : "AUDIO MUTED"}</span></div>
+        <div className="voice-console-footer"><span><i className={handsFree ? "voice-live-dot" : ""}/>{handsFree ? "WAKE WORDS ACTIVE · SAY JARVIS OR LILY" : "VOICE STANDBY"}</span><span>{voiceLanguage.toUpperCase()} · {voiceOutput ? "AUDIO ENABLED" : "AUDIO MUTED"}</span></div>
         <p className="voice-console-note">Microphone access is active only during this user-started session. Browser speech services and device support may vary.</p>
       </section>}
       {sidebarOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
