@@ -758,7 +758,7 @@ export default function Home() {
                 <h1>{isWelcome ? "At your service." : activeSession?.title || "Active session"}</h1>
                 <p>{isWelcome ? "A considered response. A clear next move. Let's get to work." : "JARVIS is following this conversation and its selected operating profile."}</p>
               </div>
-              <div className="mode-control"><label htmlFor="jarvis-persona">YOUR ASSISTANT</label><select id="jarvis-persona" value={persona} onChange={(event) => { stopSpeaking(); setPersona(event.target.value); }}>{<><option value="jarvis">JARVIS · Chief Assistant</option><option value="lily">LILY · Personal Advisor</option></>}</select><label htmlFor="jarvis-mode">OPERATING MODE</label><select id="jarvis-mode" value={mode} onChange={(event) => changeMode(event.target.value)}>{Object.entries(ASSISTANT_MODES).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select></div>
+              <div className="mode-control"><label>VOICE INVOCATION</label><span className="voice-language-label">SAY “JARVIS” OR “LILY”</span><label htmlFor="jarvis-mode">OPERATING MODE</label><select id="jarvis-mode" value={mode} onChange={(event) => changeMode(event.target.value)}>{Object.entries(ASSISTANT_MODES).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select></div>
             </div>
 
             {isWelcome ? (
