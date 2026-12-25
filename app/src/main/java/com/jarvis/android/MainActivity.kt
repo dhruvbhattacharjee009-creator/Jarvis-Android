@@ -168,6 +168,7 @@ fun JarvisApp(
 ) {
     var page by remember { mutableStateOf("HOME") }
     var listening by remember { mutableStateOf(false) }
+    var pendingVoiceText by remember { mutableStateOf("") }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -176,9 +177,8 @@ fun JarvisApp(
             listening = true
             onListen { result ->
                 listening = false
-                if (result.isNotBlank()) {
-                    // Recognition result is passed to the chat screen
-                    // in the next interaction through its own input.
+                if (result.isNotBlank() && !result.startsWith("I couldn't") && result != "No speech detected.") {
+                    pendingVoiceText = result
                     page = "CHAT"
                 }
             }
@@ -261,6 +261,8 @@ fun JarvisApp(
 
                     "CHAT" -> AiChatScreen(
                         controller = aiController,
+                        pendingVoiceText = pendingVoiceText,
+                        onVoiceTextConsumed = { pendingVoiceText = "" },
                         onSpeak = onSpeak
                     )
 
@@ -282,287 +284,64 @@ fun JarvisApp(
 }
 
 @Composable
-fun HomeScreen(
-    listening: Boolean,
-    onActivate: () -> Unit,
-    onChat: () -> Unit,
-    onVoice: () -> Unit,
-    onFiles: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp)
-            .padding(top = 24.dp, bottom = 24.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "MINIMAL",
-                    color = White,
-                    fontSize = 27.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp
-                )
-                Text(
-                    "PERSONAL AI ASSISTANT",
-                    color = Muted,
-                    fontSize = 9.sp,
-                    letterSpacing = 2.sp
-                )
+fun HomeScreen(listening: Boolean, onActivate: () -> Unit, onChat: () -> Unit, onVoice: () -> Unit, onFiles: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF030609)).padding(horizontal = 26.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("JARVIS", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
+                Text("PERSONAL INTELLIGENCE", color = Muted, fontSize = 8.sp, letterSpacing = 1.8.sp)
             }
-
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0xFF123044))
-                    .border(1.dp, Cyan.copy(alpha = 0.4f), CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(7.dp)
-                            .background(
-                                if (listening) Color(0xFFFFC857) else Cyan,
-                                CircleShape
-                            )
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        if (listening) "LISTENING" else "STANDBY",
-                        color = Cyan,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+            Row(Modifier.clip(CircleShape).background(Color(0xFF101820)).border(1.dp, Color(0xFF263D52), CircleShape).clickable { onVoice() }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).background(if (listening) Color(0xFF55D9FF) else Color(0xFF6D8999), CircleShape))
+                Spacer(Modifier.width(7.dp))
+                Text(if (listening) "ACTIVE" else "STANDBY", color = Color(0xFFB7D5E4), fontSize = 8.sp, letterSpacing = 1.sp)
             }
         }
-
-        Spacer(Modifier.height(28.dp))
-
+        Spacer(Modifier.weight(1f))
         AssistantCore(listening = listening)
-
-        Spacer(Modifier.height(24.dp))
-
-        Text(
-            if (listening) "I'M LISTENING" else "Good to have you here.",
-            color = White,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(7.dp))
-
-        Text(
-            if (listening) "Speak clearly. I'll do my best to understand."
-            else "Your ideas. Your questions. One place.",
-            color = Muted,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        Button(
-            onClick = onActivate,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(17.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF087D9D)
-            )
-        ) {
-            Text(
-                if (listening) "VOICE ACTIVE" else "◉   ACTIVATE VOICE",
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        Text(
-            "QUICK ACCESS",
-            color = Muted,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 2.sp
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            QuickAction(
-                modifier = Modifier.weight(1f),
-                symbol = "◉",
-                title = "AI CHAT",
-                subtitle = "Talk to MINIMAL",
-                onClick = onChat
-            )
-            QuickAction(
-                modifier = Modifier.weight(1f),
-                symbol = "♫",
-                title = "VOICE",
-                subtitle = "Voice preferences",
-                onClick = onVoice
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        QuickAction(
-            modifier = Modifier.fillMaxWidth(),
-            symbol = "▤",
-            title = "DOCUMENTS",
-            subtitle = "Your file workspace",
-            onClick = onFiles
-        )
-
         Spacer(Modifier.height(22.dp))
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color(0xFF132B3D),
-                            Color(0xFF101B2A)
-                        )
-                    )
-                )
-                .border(
-                    1.dp,
-                    Color(0xFF24445A),
-                    RoundedCornerShape(18.dp)
-                )
-                .padding(17.dp)
-        ) {
-            Text(
-                "BUILT FOR YOUR EVERYDAY",
-                color = Cyan,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp
-            )
-            Spacer(Modifier.height(7.dp))
-            Text(
-                "A thoughtful assistant, designed to keep things simple.",
-                color = White,
-                fontSize = 14.sp,
-                lineHeight = 21.sp
-            )
+        Text(if (listening) "I'm listening." else "How can I help?", color = White, fontSize = 24.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(9.dp))
+        Text(if (listening) "Speak naturally. I'll take it from here." else "Ask anything. I'll take care of the details.", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(25.dp))
+        Box(Modifier.size(76.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF5ABEFF), Color(0xFF1767C9), Color(0xFF0A2144)))).border(1.dp, Color(0xFF8CCFFF).copy(alpha = .8f), CircleShape).clickable { onActivate() }, contentAlignment = Alignment.Center) {
+            Text(if (listening) "Ⅱ" else "●", color = Color.White, fontSize = if (listening) 26.sp else 20.sp)
         }
-
-        Spacer(Modifier.height(20.dp))
-
-        Text(
-            "MINIMAL  •  VERSION 0.2",
-            color = Muted,
-            fontSize = 9.sp,
-            letterSpacing = 2.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Spacer(Modifier.height(11.dp))
+        Text(if (listening) "TAP TO STOP" else "TAP TO SPEAK", color = Color(0xFF9FC9E8), fontSize = 9.sp, letterSpacing = 2.sp)
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            VoiceShortcut("CHAT", "◌", onChat)
+            VoiceShortcut("VOICE", "⌁", onVoice)
+            VoiceShortcut("FILES", "▤", onFiles)
+        }
+        Spacer(Modifier.height(13.dp))
+        Text("JARVIS  •  DEVICE COMPANION", color = Color(0xFF526878), fontSize = 8.sp, letterSpacing = 1.5.sp)
     }
 }
-
+@Composable
+private fun VoiceShortcut(label: String, glyph: String, onClick: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable { onClick() }.padding(horizontal = 18.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(glyph, color = Color(0xFF8BCBFA), fontSize = 21.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = Color(0xFF91A9B9), fontSize = 8.sp, letterSpacing = 1.2.sp)
+    }
+}
 @Composable
 fun AssistantCore(listening: Boolean) {
-    val transition = rememberInfiniteTransition(label = "core")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = 14000,
-                easing = LinearEasing
-            ),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "rotation"
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(225.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(205.dp)
-                .graphicsLayer { rotationZ = rotation }
-                .border(
-                    1.dp,
-                    Cyan.copy(alpha = 0.22f),
-                    CircleShape
-                )
-                .padding(15.dp)
-                .border(
-                    1.dp,
-                    Cyan.copy(alpha = 0.42f),
-                    CircleShape
-                )
-        )
-
-        Box(
-            modifier = Modifier
-                .size(145.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(
-                            Color(0xFF267C9A),
-                            Color(0xFF153D56),
-                            Color(0xFF0A1725)
-                        )
-                    ),
-                    CircleShape
-                )
-                .border(
-                    2.dp,
-                    Cyan.copy(alpha = 0.75f),
-                    CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "M",
-                color = Cyan,
-                fontSize = 76.sp,
-                fontWeight = FontWeight.ExtraLight
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .offset(x = 78.dp, y = (-62).dp)
-                .size(9.dp)
-                .background(Cyan, CircleShape)
-        )
-
-        Box(
-            modifier = Modifier
-                .offset(x = (-84).dp, y = 48.dp)
-                .size(6.dp)
-                .background(Cyan.copy(alpha = 0.7f), CircleShape)
-        )
+    val transition = rememberInfiniteTransition(label = "jarvis-orb")
+    val rotation by transition.animateFloat(0f, 360f, infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart), label = "orb-rotation")
+    val pulse by transition.animateFloat(0.94f, if (listening) 1.12f else 1.04f, infiniteRepeatable(tween(if (listening) 850 else 2200), RepeatMode.Reverse), label = "orb-pulse")
+    Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(236.dp).background(Brush.radialGradient(listOf(Color(0x332C8FFF), Color(0x111A70C8), Color.Transparent)), CircleShape))
+        Box(Modifier.size(190.dp).graphicsLayer { rotationZ = rotation }.border(1.dp, Color(0x664D9EFF), CircleShape))
+        Box(Modifier.size(156.dp).graphicsLayer { rotationZ = -rotation * .72f }.border(1.dp, Color(0x8875BFFF), CircleShape))
+        Box(Modifier.size(116.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.background(Brush.radialGradient(listOf(Color(0xFF8BD4FF), Color(0xFF287DDE), Color(0xFF071A3D))), CircleShape).border(1.dp, Color(0xFFB7E4FF), CircleShape))
+        Box(Modifier.size(74.dp).graphicsLayer { rotationZ = rotation * .55f }.border(1.dp, Color(0xCCB4E6FF), CircleShape))
+        Box(Modifier.offset(x = 78.dp, y = (-61).dp).size(5.dp).background(Color(0xFF9BD7FF), CircleShape))
+        Box(Modifier.offset(x = (-83).dp, y = 47.dp).size(4.dp).background(Color(0xFF4D9EFF), CircleShape))
     }
 }
-
 @Composable
 fun QuickAction(
     modifier: Modifier = Modifier,
