@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ASSISTANT_MODES, DEFAULT_ASSISTANT_MODE } from "../lib/assistant-modes";
-import { authClient } from "../lib/auth/client";
 import { generateLocalReply } from "../lib/ai-core/local-browser";
 
 const STORAGE_KEY = "jarvis-sessions-v2";
@@ -114,26 +113,6 @@ export default function Home() {
   }, [sessions, search]);
 
   useEffect(() => {
-    let cancelled = false;
-    authClient.getSession().then((result) => {
-      const user = result?.data?.user;
-      if (user && !cancelled) setOperatorLabel(user.name || user.email || "Operator");
-    }).catch(() => {});
-    fetch("/api/sessions", { cache: "no-store" }).then(async (response) => {
-      if (!response.ok) throw new Error("Cloud unavailable");
-      const data = await response.json();
-      const loaded = normalizeSessions(data.sessions);
-      if (!cancelled) {
-        if (loaded.length) {
-          setSessions(loaded);
-          setActiveId(loaded[0].id);
-          activeIdRef.current = loaded[0].id;
-          setMessages(loaded[0].messages.length ? loaded[0].messages : [INITIAL_MESSAGE]);
-          setMode(loaded[0].mode);
-        }
-        setCloudStatus("CLOUD SYNCED");
-      }
-    }).catch(() => { if (!cancelled) setCloudStatus("LOCAL ONLY"); });
     if (window.matchMedia("(max-width: 700px)").matches) setSidebarOpen(false);
     try {
       const storedPersona = localStorage.getItem("jarvis-persona-v1");
@@ -147,10 +126,7 @@ export default function Home() {
         setMessages(loaded[0].messages.length ? loaded[0].messages : [INITIAL_MESSAGE]);
         setMode(loaded[0].mode);
       }
-    } catch {
-      setSessions([]);
-    }
-    return () => { cancelled = true; };
+    } catch { setSessions([]); }
   }, []);
 
   useEffect(() => {
@@ -223,18 +199,8 @@ export default function Home() {
     if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
   }, []);
 
-  async function persistCloudSession(id, title, nextMessages, nextMode = mode) {
-    try {
-      const response = await fetch("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, title, mode: nextMode, messages: nextMessages }) });
-      if (!response.ok) throw new Error("Cloud save failed");
-      setCloudStatus("CLOUD SYNCED");
-    } catch { setCloudStatus("LOCAL ONLY"); }
-  }
+  async function persistCloudSession() { setCloudStatus("LOCAL ONLY"); }
 
-  async function signOutOperator() {
-    await authClient.signOut();
-    window.location.replace("/sign-in");
-  }
 
   function persistSession(id, title, nextMessages, nextMode = mode) {
     const session = { id, title: title.slice(0, 80), mode: nextMode, messages: nextMessages, updatedAt: Date.now() };
@@ -749,9 +715,8 @@ export default function Home() {
         </div>
 
         <div className="rail-footer">
-          <div className="operator-avatar">O</div>
-          <div className="operator-copy"><strong>{operatorLabel}</strong><span>{cloudStatus}</span></div>
-          <button className="footer-lock" onClick={signOutOperator} title="Sign out of JARVIS" aria-label="Sign out">↗</button>
+          <div className="operator-avatar">J</div>
+          <div className="operator-copy"><strong>Local operator</strong><span>NO ACCOUNT · PRIVATE DEVICE</span></div>
         </div>
       </aside>
 
@@ -825,11 +790,11 @@ export default function Home() {
             <div className="inspector-block"><div className="inspector-label">SYSTEM MODULES</div>
               <div className="module-row"><span><i className={coreStatus === "online" ? "module-live" : "module-muted"} />Application API</span><b>{coreStatus === "online" ? "ONLINE" : coreStatus === "offline" ? "OFFLINE" : "CHECKING"}</b></div>
               <div className="module-row"><span><i className={providerReady ? "module-live" : "module-muted"} />Inference engine</span><b>{providerReady ? "AVAILABLE" : "UNAVAILABLE"}</b></div>
-              <div className="module-row"><span><i className="module-live" />Session memory</span><b>CLOUD + LOCAL</b></div>
+              <div className="module-row"><span><i className="module-live" />Session memory</span><b>LOCAL DEVICE</b></div>
               <div className="module-row"><span><i className="module-muted" />External tools</span><b>NOT CONNECTED</b></div>
             </div>
             <div className="inspector-block session-context"><div className="inspector-label">SESSION CONTEXT</div><div className="context-pair"><span>Current thread</span><b>{activeId ? "Active" : "New"}</b></div><div className="context-pair"><span>Messages</span><b>{messages.filter((item) => item.role === "user").length}</b></div><div className="context-pair"><span>Voice output</span><b>{voiceOutput ? "Enabled" : "Disabled"}</b></div></div>
-            <div className="inspector-bottom"><button onClick={checkCore}><span>↻</span> Run system check</button><p>Conversations sync to your private Neon account. Provider credentials stay server-side.</p></div>
+            <div className="inspector-bottom"><button onClick={checkCore}><span>↻</span> Run system check</button><p>Your conversations stay in this browser on this device. No account or password required.</p></div>
           </aside>}
         </div>
       </section>
