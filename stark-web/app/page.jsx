@@ -240,7 +240,7 @@ export default function Home() {
     setWakeSequence(true);
     if ("speechSynthesis" in window && "SpeechSynthesisUtterance" in window) {
       window.speechSynthesis.cancel();
-      const greeting = new SpeechSynthesisUtterance("{persona === "lily" ? "Lily is here, Sir. What would you like to work through?" : "JARVIS systems online. At your service, Sir."}");
+      const greeting = new SpeechSynthesisUtterance(persona === "lily" ? "Lily is here, Sir. What would you like to work through?" : "JARVIS systems online. At your service, Sir.");
       greeting.lang = "en-IN";
       greeting.rate = 0.94;
       window.speechSynthesis.speak(greeting);
