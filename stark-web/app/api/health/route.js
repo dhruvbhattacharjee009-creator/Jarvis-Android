@@ -14,6 +14,8 @@ export async function GET() {
     authReady,
     providerConfigured: aiReady,
     orchestration: "adaptive-model-routing-v1",
+    actionEngine: "approval-broker-v1",
+    registeredCapabilities: ["memory.save"],
     modelProfiles,
     timestamp: new Date().toISOString()
   }, {
