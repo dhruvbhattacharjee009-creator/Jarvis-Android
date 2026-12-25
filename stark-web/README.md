@@ -44,9 +44,18 @@ The provider must support the OpenAI-compatible `POST /chat/completions` streami
 - Voice services are browser/device-dependent. Speech recognition may require a network connection and a supported browser. No audio is recorded or uploaded by JARVIS itself; the browser speech service may process audio according to its own provider policy.
 - There is no always-on microphone or background wake-word listener. The visible WAKE JARVIS sequence is an explicit user action; true wake-word detection needs a dedicated native/foreground runtime and explicit microphone permission.
 
+### Voice Console — turn-taking layer
+
+- A full-screen, responsive Voice Console can be launched explicitly from the workspace.
+- Visual states distinguish standby, listening, processing and speaking.
+- Hands-free turn-taking sends a completed voice transcript, speaks the assistant response, then reopens listening when browser speech synthesis completes.
+- The operator can pause listening, interrupt an answer, stop audio, or end the session.
+- When speech synthesis is unavailable, the voice flow returns to listening after the text response; when speech recognition is unavailable, the browser reports the limitation and text chat remains available.
+- The microphone is not opened in the background. The operator starts and ends each voice session.
+
 ## Current capability status
 
-- Working: conversations, browser-local session storage, session search, operating profile selection, streamed output, stop generation, optional speech output with voice selection, browser speech input with language selection and error handling (where supported), system health check.
+- Working: conversations, browser-local session storage, session search, operating profile selection, streamed output, stop generation, optional speech output with voice selection, browser speech input with language selection and error handling (where supported), dedicated voice console with hands-free turn-taking and interruption controls (where supported), system health check.
 - Requires provider configuration: full model reasoning.
 - Not implemented yet: account login, cross-device sync, durable long-term memory, live web search, file ingestion, external tool connections, device control and background wake-word listening.
 
