@@ -1,4 +1,5 @@
 import { ASSISTANT_MODES, DEFAULT_ASSISTANT_MODE } from "../../../lib/assistant-modes";
+import { auth } from "../../../lib/auth/server";
 
 export const runtime = "nodejs";
 
@@ -41,6 +42,8 @@ function streamResponse(stream) {
 
 export async function POST(request) {
   try {
+    const { data: session } = await auth.getSession();
+    if (!session?.user) return Response.json({ error: "Unauthorized" }, { status: 401 });
     const body = await request.json();
     const message = String(body.message || "").trim();
     if (!message) return Response.json({ error: "Message required" }, { status: 400 });
