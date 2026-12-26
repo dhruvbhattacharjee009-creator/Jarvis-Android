@@ -1,3 +1,4 @@
+import "../eco-pages.css";
 "use client";
 import { useEffect, useMemo, useState } from "react";
 const MEMORY_KEY="jarvis-memories-v1", NOTES_KEY="jarvis-mind-notes-v1";
