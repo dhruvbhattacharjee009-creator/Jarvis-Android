@@ -59,8 +59,8 @@ function buildPrompt({ prompt, history, persona, mode, systemOverride }) {
   const transcript = (history || []).slice(-6).map((item) =>
     (item.role === "assistant" ? "Assistant" : "User") + ": " + String(item.content || "").slice(0, 1200)
   ).join("\n");
-  return "<|im_start|>system\n" + identity + modeInstruction +
-    " + memoryInstruction + " You are running as a small on-device model. Be honest about uncertainty and limitations. Do not claim to browse, access files, or perform actions. Give a useful concise answer; for complex tasks, explain that this local model has limited capacity and break the task into manageable steps.\n<|im_end|>\n" +
+  return "<|im_start|>system\n" + identity + modeInstruction + memoryInstruction +
+    " You are running as a small on-device model. Be honest about uncertainty and limitations. Do not claim to browse, access files, or perform actions. Give a useful concise answer; for complex tasks, explain that this local model has limited capacity and break the task into manageable steps.\n<|im_end|>\n" +
     (transcript ? "<|im_start|>user\nConversation so far:\n" + transcript + "\n<|im_end|>\n" : "") +
     "<|im_start|>user\n" + prompt.slice(0, 4000) + "\n<|im_end|>\n<|im_start|>assistant\n";
 }
