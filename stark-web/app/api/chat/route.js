@@ -69,7 +69,7 @@ export async function POST(request) {
         model: route.model,
         stream: true,
         messages: [
-          { role: "system", content: buildCoreInstructions(route.profile, mode) + "\n\n" + personaInstructions + "\n\n" + buildAgentInstructions(agent) + memoryContext },
+          { role: "system", content: buildCoreInstructions(route.profile, mode) + "\n\n" + personaInstructions + "\n\n" + buildAgentInstructions(agent) },
           ...history,
           { role: "user", content: message }
         ],
