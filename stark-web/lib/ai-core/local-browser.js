@@ -18,7 +18,7 @@ async function loadGenerator(onProgress) {
       env.useBrowserCache = true;
       const instance = await pipeline("text-generation", MODEL_ID, {
         device: "wasm",
-        dtype: "q4",
+        dtype: "q4f16",
         progress_callback: (event) => {
           if (event?.status === "progress" && Number.isFinite(event.progress)) {
             modelStatus = "downloading";
