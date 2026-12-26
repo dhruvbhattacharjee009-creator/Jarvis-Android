@@ -1,8 +1,9 @@
 import "./globals.css";
+import "./ecosystem.css";
 
 export const metadata = {
-  title: "J.A.R.V.I.S. | Stark Systems",
-  description: "A personal intelligence system.",
+  title: "JARVIS — Your Personal Intelligence",
+  description: "A personal AI ecosystem for thinking, building and getting things done.",
   applicationName: "J.A.R.V.I.S.",
   appleWebApp: { capable: true, title: "JARVIS", statusBarStyle: "black-translucent" }
 };
