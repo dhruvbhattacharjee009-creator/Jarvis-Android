@@ -17,7 +17,7 @@ export async function GET() {
     hostedAiReady: aiReady,
     localInferenceAvailable: true,
     localInferenceModel: "onnx-community/SmolLM2-135M-Instruct-ONNX-MHA",
-    localInferenceRuntime: "transformers.js 3.7.2 · WASM · q4",
+    localInferenceRuntime: "transformers.js 3.7.2 · WASM · q4f16",
     databaseReady,
     authReady: false,
     providerConfigured: aiReady,
