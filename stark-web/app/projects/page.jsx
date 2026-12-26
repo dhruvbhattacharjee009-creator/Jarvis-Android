@@ -1,3 +1,4 @@
+import "../eco-pages.css";
 "use client";
 import { useEffect, useMemo, useState } from "react";
 const KEY="jarvis-projects-v1";
