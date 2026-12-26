@@ -17,79 +17,55 @@ export default function MemoryPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const MEMORY_KEY = "jarvis-memories-v1";
+  const MEMORY_ENABLED_KEY = "jarvis-memory-enabled-v1";
+
+  function readLocalMemories() {
+    try {
+      const value = JSON.parse(localStorage.getItem(MEMORY_KEY) || "[]");
+      return Array.isArray(value) ? value.filter(item => item && typeof item.id === "string") : [];
+    } catch { return []; }
+  }
+
   async function load() {
     setLoading(true);
-    setError("");
     try {
-      const response = await fetch("/api/memory", { cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to load memory.");
-      setEnabled(Boolean(data.enabled));
-      setMemories(Array.isArray(data.memories) ? data.memories : []);
-    } catch (err) {
-      setError(err.message || "Unable to load memory.");
-    } finally {
-      setLoading(false);
-    }
+      setMemories(readLocalMemories());
+      setEnabled(localStorage.getItem(MEMORY_ENABLED_KEY) === "true");
+      setError("");
+    } catch { setError("This browser could not access local storage."); }
+    finally { setLoading(false); }
   }
 
   useEffect(() => { load(); }, []);
 
   async function toggleMemory() {
-    setError("");
-    setNotice("");
     const next = !enabled;
-    try {
-      const response = await fetch("/api/memory", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: next })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to update settings.");
-      setEnabled(data.enabled);
-      setNotice(next ? "Long-term memory enabled. Only items you add are saved." : "Memory is paused. Existing items are retained but won't be used.");
-    } catch (err) {
-      setError(err.message);
-    }
+    localStorage.setItem(MEMORY_ENABLED_KEY, String(next));
+    setEnabled(next);
+    setNotice(next ? "Local memory enabled. Only items you add are saved." : "Memory is paused. Existing items are retained but won't be used.");
+    setError("");
   }
 
   async function addMemory(event) {
     event.preventDefault();
     if (!content.trim() || saving) return;
-    setSaving(true);
-    setError("");
-    setNotice("");
+    setSaving(true); setError(""); setNotice("");
     try {
-      const response = await fetch("/api/memory", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: content.trim(), category, personaScope })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to save memory.");
-      setMemories((current) => [data.memory, ...current]);
-      setContent("");
-      setNotice("Memory saved to " + (personaScope === "shared" ? "both assistants" : personaScope.toUpperCase()) + ".");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
-    }
+      const item = { id: "memory-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8), content: content.trim(), category, personaScope, createdAt: new Date().toISOString() };
+      const next = [item, ...readLocalMemories()].slice(0, 100);
+      localStorage.setItem(MEMORY_KEY, JSON.stringify(next));
+      setMemories(next); setContent("");
+      setNotice("Memory saved on this device for " + (personaScope === "shared" ? "both assistants" : personaScope.toUpperCase()) + ".");
+    } catch { setError("Unable to save. Browser storage may be full or unavailable."); }
+    finally { setSaving(false); }
   }
 
   async function deleteMemory(id) {
-    if (!window.confirm("Delete this memory permanently from the active memory list?")) return;
-    setError("");
-    try {
-      const response = await fetch("/api/memory/" + id, { method: "DELETE" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to delete memory.");
-      setMemories((current) => current.filter((item) => item.id !== id));
-      setNotice("Memory deleted.");
-    } catch (err) {
-      setError(err.message);
-    }
+    if (!window.confirm("Delete this memory from this device?")) return;
+    const next = readLocalMemories().filter(item => item.id !== id);
+    localStorage.setItem(MEMORY_KEY, JSON.stringify(next));
+    setMemories(next); setNotice("Memory deleted from this device.");
   }
 
   return (
@@ -101,17 +77,17 @@ export default function MemoryPage() {
       <section className="memory-content">
         <div className="memory-eyebrow">INTELLIGENCE SYSTEM / PERSONAL CONTEXT</div>
         <h1>Memory <span>Engine</span></h1>
-        <p className="memory-lead">A transparent memory vault. You decide what JARVIS can retain and use in future conversations.</p>
+        <p className="memory-lead">A device-local memory vault. You decide what JARVIS and Lily can retain in this browser.</p>
 
         <section className="memory-control">
-          <div><div className="memory-card-label">LONG-TERM MEMORY</div><h2>{enabled ? "Memory is enabled" : "Memory is paused"}</h2><p>{enabled ? "JARVIS may use the approved items below when responding." : "Nothing from this vault is added to prompts while memory is paused."}</p></div>
+          <div><div className="memory-card-label">LONG-TERM MEMORY</div><h2>{enabled ? "Memory is enabled" : "Memory is paused"}</h2><p>{enabled ? "Both assistants may use the items below when responding on this device." : "Nothing from this vault is added to prompts while memory is paused."}</p></div>
           <button className={"memory-toggle " + (enabled ? "active" : "")} onClick={toggleMemory} disabled={loading}>{enabled ? "DISABLE MEMORY" : "ENABLE MEMORY"}</button>
         </section>
 
         <section className="memory-compose">
           <div className="memory-card-label">ADD APPROVED CONTEXT</div>
           <h2>What should your assistants remember?</h2>
-          <p>Choose whether this context belongs to JARVIS, Lily or both. Only information you explicitly enter here is saved.</p>
+          <p>Choose whether this context belongs to JARVIS, Lily or both. Only information you explicitly enter here is saved in this browser. It does not sync to other devices.</p>
           <form onSubmit={addMemory}>
             <div className="memory-form-row">
               <select value={personaScope} onChange={(event) => setPersonaScope(event.target.value)} aria-label="Assistant memory scope"><option value="shared">SHARED · BOTH</option><option value="jarvis">JARVIS ONLY</option><option value="lily">LILY ONLY</option></select>
