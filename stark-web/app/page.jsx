@@ -152,7 +152,7 @@ export default function Home() {
       const response = await fetch("/api/health", { cache: "no-store" });
       const data = await response.json();
       setCoreStatus(response.ok && data.ok ? "online" : "offline");
-      setProviderReady(Boolean(data.aiReady || data.localInferenceAvailable));
+      setProviderReady(Boolean(data.aiReady));
     } catch {
       setCoreStatus("offline");
       setProviderReady(false);
@@ -699,7 +699,9 @@ export default function Home() {
         <div className="rail-section-label">COMMAND</div>
         <button className="rail-action selected" onClick={() => setSidebarOpen(false)}><span className="rail-icon">⌘</span><span>Conversations</span><i className="rail-indicator" /></button>
         <button className="rail-action" onClick={() => { setSearchOpen(true); setSearch(""); }}><span className="rail-icon">⌕</span><span>Find a session</span><kbd>⌘ F</kbd></button>
-        <a className="rail-action" href="/memory" style={{ textDecoration: "none" }}><span className="rail-icon">◈</span><span>Memory vault</span></a>
+        <a className="rail-action" href="/mind" style={{ textDecoration: "none" }}><span className="rail-icon">◈</span><span>Mind & memory</span></a>
+        <a className="rail-action" href="/projects" style={{ textDecoration: "none" }}><span className="rail-icon">▦</span><span>Projects</span></a>
+        <a className="rail-action" href="/memory" style={{ textDecoration: "none" }}><span className="rail-icon">⌘</span><span>Memory settings</span></a>
         <a className="rail-action" href="/collaborate" style={{ textDecoration: "none" }}><span className="rail-icon">⇄</span><span>Dual-agent lab</span></a>
         <a className="rail-action" href="/integrations" style={{ textDecoration: "none" }}><span className="rail-icon">⌘</span><span>Integration hub</span></a>
 
@@ -723,7 +725,7 @@ export default function Home() {
         <header className="system-bar">
           <div className="system-bar-left">
             <button className="icon-button menu-trigger" onClick={() => setSidebarOpen(true)} aria-label="Open navigation">☰</button>
-            <span className="system-path">STARK SYSTEMS <b>/</b> {persona === "lily" ? "LILY ADVISOR" : "JARVIS CORE"}</span>
+            <span className="system-path">JARVIS <b>/</b> PERSONAL INTELLIGENCE</span>
             <span className="system-divider" />
             <span className="system-state"><i className={coreStatus === "online" ? "online" : coreStatus === "offline" ? "offline" : "checking"} />{coreStatus === "online" ? "CORE ONLINE" : coreStatus === "offline" ? "CORE OFFLINE" : "INITIALISING"}</span>
           </div>
@@ -739,7 +741,7 @@ export default function Home() {
         <div className="workspace-grid">
           <section className="core-workspace">
             <div className="workspace-heading">
-              <div><div className="section-kicker">PERSONAL INTELLIGENCE SYSTEM <span>·</span> SESSION {activeId ? "ACTIVE" : "STANDBY"}</div>
+              <div><div className="section-kicker">YOUR PERSONAL WORKSPACE <span>·</span> SESSION {activeId ? "ACTIVE" : "STANDBY"}</div>
                 <h1>{isWelcome ? "At your service." : activeSession?.title || "Active session"}</h1>
                 <p>{isWelcome ? "A considered response. A clear next move. Let's get to work." : "JARVIS is following this conversation and its selected operating profile."}</p>
               </div>
@@ -749,7 +751,7 @@ export default function Home() {
             {isWelcome ? (
               <div className="welcome-deck">
                 <div className={"core-stage" + (wakeSequence ? " waking" : "")}><div className="stage-grid" /><div className="stage-glow" /><div className="wake-scan" /><ArcCore active /><div className="wake-readout">{wakeSequence ? "INITIALISING CORE · ESTABLISHING LINK" : "CORE STANDBY · AWAITING OPERATOR"}</div></div>
-                <div className="welcome-copy"><div className="welcome-greeting">{greeting}, Operator.</div><h2>{wakeSequence ? <>Systems<br /><em>online.</em></> : <>Intelligence,<br /><em>at your command.</em></>}</h2><p>{wakeSequence ? "Core initialisation complete. Establishing your workspace." : "A focused workspace for thinking, building, researching and making better decisions."}</p><button className="wake-button" onClick={wakeJarvis} disabled={wakeSequence}><span className="wake-button-icon">⏻</span>{wakeSequence ? "INITIALISING JARVIS" : "WAKE JARVIS"}<span className="wake-button-arrow">↗</span></button></div>
+                <div className="welcome-copy"><div className="welcome-greeting">{greeting}, Operator.</div><h2>{wakeSequence ? <>Systems<br /><em>online.</em></> : <>Intelligence,<br /><em>at your command.</em></>}</h2><p>{wakeSequence ? "Core initialisation complete. Establishing your workspace." : "One connected mind for your conversations, projects, ideas and everyday work."}</p><button className="wake-button" onClick={wakeJarvis} disabled={wakeSequence}><span className="wake-button-icon">⏻</span>{wakeSequence ? "INITIALISING JARVIS" : "WAKE JARVIS"}<span className="wake-button-arrow">↗</span></button></div>
                 <div className="suggestion-deck">{SUGGESTIONS.map((item) => <button className="mission-card" key={item.title} onClick={() => { setInput(item.prompt); inputRef.current?.focus(); }}><span className="mission-icon">{item.icon}</span><span className="mission-title">{item.title}</span><span className="mission-arrow">↗</span></button>)}</div>
               </div>
             ) : (
@@ -777,7 +779,7 @@ export default function Home() {
                   </div>
                 </div>
               </form>
-              <div className="voice-feedback" aria-live="polite">{listening ? <><i className="listening-pulse" /> Listening in {voiceLanguage}… speak now</> : speaking ? "JARVIS is speaking…" : transcriptPreview ? "Recognising: " + transcriptPreview : voiceError ? voiceError : voiceOutput ? "Spoken replies enabled" : "Voice ready · activate microphone to speak"}</div><div className="composer-footnote">JARVIS CORE <span>·</span> {providerReady ? "AI ENGINE AVAILABLE" : "AI ENGINE UNAVAILABLE"} <span>·</span> VERIFY CRITICAL OUTPUTS</div>
+              <div className="voice-feedback" aria-live="polite">{listening ? <><i className="listening-pulse" /> Listening in {voiceLanguage}… speak now</> : speaking ? "JARVIS is speaking…" : transcriptPreview ? "Recognising: " + transcriptPreview : voiceError ? voiceError : voiceOutput ? "Spoken replies enabled" : "Voice ready · activate microphone to speak"}</div><div className="composer-footnote">JARVIS CORE <span>·</span> {providerReady ? "HOSTED AI CONNECTED" : "ON-DEVICE MODEL · LOADS ON FIRST MESSAGE"} <span>·</span> VERIFY CRITICAL OUTPUTS</div>
             </div>
           </section>
 
