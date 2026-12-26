@@ -1,5 +1,6 @@
 import "./globals.css";
 import "./ecosystem.css";
+import ServiceWorkerRegister from "./service-worker-register";
 
 export const metadata = {
   title: "JARVIS — Your Personal Intelligence",
@@ -9,14 +10,14 @@ export const metadata = {
 };
 
 export const viewport = {
-  themeColor: "#090d12",
-  colorScheme: "dark"
+  themeColor: "#f4f2ed",
+  colorScheme: "light"
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body><ServiceWorkerRegister />{children}</body>
     </html>
   );
 }
