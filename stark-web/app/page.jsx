@@ -700,7 +700,6 @@ export default function Home() {
         <button className="rail-action selected" onClick={() => setSidebarOpen(false)}><span className="rail-icon">⌘</span><span>Conversations</span><i className="rail-indicator" /></button>
         <button className="rail-action" onClick={() => { setSearchOpen(true); setSearch(""); }}><span className="rail-icon">⌕</span><span>Find a session</span><kbd>⌘ F</kbd></button>
         <a className="rail-action" href="/memory" style={{ textDecoration: "none" }}><span className="rail-icon">◈</span><span>Memory vault</span></a>
-        <a className="rail-action" href="/actions" style={{ textDecoration: "none" }}><span className="rail-icon">⛨</span><span>Action control</span></a>
         <a className="rail-action" href="/collaborate" style={{ textDecoration: "none" }}><span className="rail-icon">⇄</span><span>Dual-agent lab</span></a>
         <a className="rail-action" href="/integrations" style={{ textDecoration: "none" }}><span className="rail-icon">⌘</span><span>Integration hub</span></a>
 
