@@ -330,7 +330,7 @@ export default function Home() {
           for (let index = event.resultIndex; index < event.results.length; index += 1) {
             if (!event.results[index].isFinal) continue;
             const heard = event.results[index][0].transcript.trim();
-            const match = heard.match(/(?:hey|okay|ok)?\\s*(jarvis|lily)\\b[,:.!\\s-]*(.*)$/i);
+            const match = heard.match(/(?:hey|okay|ok)?\s*(jarvis|lily)\b[,:.!\s-]*(.*)$/i);
             if (!match) continue;
             const called = match[1].toLowerCase() === "lily" ? "lily" : "jarvis";
             const command = (match[2] || "").trim();
