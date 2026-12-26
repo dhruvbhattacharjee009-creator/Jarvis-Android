@@ -1,7 +1,7 @@
 let generatorPromise = null;
 let modelStatus = "not-loaded";
 
-const MODEL_ID = "onnx-community/SmolLM2-135M-Instruct";
+const MODEL_ID = "onnx-community/SmolLM2-135M-Instruct-ONNX-MHA";
 
 export function getLocalModelStatus() {
   return modelStatus;
@@ -34,7 +34,7 @@ async function loadGenerator(onProgress) {
     })().catch((error) => {
       generatorPromise = null;
       modelStatus = "error";
-      throw new Error("Local model could not load: " + (error?.message || "unknown error") + ". Check your connection and browser storage, then retry.");
+      throw new Error("Local model could not load (" + MODEL_ID + "): " + (error?.message || "unknown error") + ". Check your connection and browser storage, then retry.");
     });
   }
   return generatorPromise;
