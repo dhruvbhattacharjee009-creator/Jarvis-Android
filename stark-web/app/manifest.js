@@ -1,9 +1,9 @@
 export default function manifest() {
   return {
     id: "/",
-    name: "J.A.R.V.I.S. — Stark Systems",
+    name: "JARVIS — Personal Intelligence",
     short_name: "JARVIS",
-    description: "A personal intelligence system.",
+    description: "Your personal AI ecosystem for thinking, building and getting things done.",
     start_url: "/",
     scope: "/",
     display: "standalone",
