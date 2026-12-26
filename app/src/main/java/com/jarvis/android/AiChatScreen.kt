@@ -16,9 +16,17 @@ import java.util.Locale
 @Composable
 fun AiChatScreen(
     controller: AiController,
+    pendingVoiceText: String,
+    onVoiceTextConsumed: () -> Unit,
     onSpeak: (String) -> Unit
 ) {
     var input by remember { mutableStateOf("") }
+    LaunchedEffect(pendingVoiceText) {
+        if (pendingVoiceText.isNotBlank()) {
+            input = pendingVoiceText
+            onVoiceTextConsumed()
+        }
+    }
 
     var status by remember {
         mutableStateOf(
@@ -31,7 +39,7 @@ fun AiChatScreen(
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
-                "Welcome to MINIMAL. Set up the offline AI model to begin chatting.",
+                "Welcome to JARVIS. Set up the offline AI model to begin chatting.",
                 false
             )
         )
@@ -52,7 +60,7 @@ fun AiChatScreen(
             .padding(18.dp)
     ) {
         Text(
-            "MINIMAL AI CHAT",
+            "JARVIS AI CHAT",
             color = Color(0xFF00D9FF),
             fontSize = 22.sp
         )
@@ -120,7 +128,7 @@ fun AiChatScreen(
             }
 
             Text(
-                "Download requires an unmetered connection (usually Wi-Fi). Keep MINIMAL open while the model downloads.",
+                "Download requires an unmetered connection (usually Wi-Fi). Keep JARVIS open while the model downloads.",
                 color = Color(0xFF91A7BA),
                 fontSize = 11.sp
             )
@@ -151,7 +159,7 @@ fun AiChatScreen(
                         .padding(14.dp)
                 ) {
                     Text(
-                        if (message.isUser) "YOU" else "MINIMAL",
+                        if (message.isUser) "YOU" else "JARVIS",
                         color = Color(0xFF00D9FF),
                         fontSize = 10.sp
                     )
@@ -172,7 +180,7 @@ fun AiChatScreen(
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Ask MINIMAL...") },
+                placeholder = { Text("Ask JARVIS...") },
                 singleLine = true,
                 enabled = status.isReady && !busy
             )

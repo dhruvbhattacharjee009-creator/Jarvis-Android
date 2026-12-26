@@ -1,8 +1,8 @@
-name: Build MINIMAL Android
+name: Build JARVIS Android
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "stark-web-rebuild"]
   workflow_dispatch:
 
 jobs:
@@ -24,13 +24,13 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Build MINIMAL debug APK
+      - name: Build JARVIS debug APK
         run: gradle :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MINIMAL-APK
+          name: JARVIS-Android-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
